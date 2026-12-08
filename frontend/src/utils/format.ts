@@ -1,31 +1,53 @@
-import { formatUnits } from 'viem';
+import { formatUnits, parseUnits } from 'viem';
 
-export function formatDisplayBalance(balance: bigint | undefined, decimals: number = 18): string {
-  if (balance === undefined) return '0.0000';
-  if (balance === 0n) return '0.0000';
-  
-  const formatted = formatUnits(balance, decimals);
-  const parts = formatted.split('.');
-  
-  const integerPart = parts[0];
-  let decimalPart = parts[1] || '0000';
-  
-  // If the integer part is massive, we can use suffixes to keep it short
-  if (integerPart.length > 15) {
-    return '>999T';
-  } else if (integerPart.length > 12) {
-    return (Number(integerPart) / 1e12).toFixed(2) + 'T';
-  } else if (integerPart.length > 9) {
-    return (Number(integerPart) / 1e9).toFixed(2) + 'B';
-  } else if (integerPart.length > 6) {
-    return (Number(integerPart) / 1e6).toFixed(2) + 'M';
+/**
+ * Human-readable token amount: up to `maxDecimals` fraction digits, thousands separators,
+ * and K/M/B/T suffixes for large values. Never uses floating point on the raw bigint.
+ */
+export function formatAmount(value: bigint | undefined, decimals: number, maxDecimals = 4): string {
+  if (value === undefined) return '—';
+  if (value === 0n) return '0';
+
+  const [intPart, fracPart = ''] = formatUnits(value, decimals).split('.');
+  const intDigits = intPart.replace('-', '').length;
+
+  const suffixes: [number, string][] = [[13, 'T'], [10, 'B'], [7, 'M']];
+  for (const [minDigits, suffix] of suffixes) {
+    if (intDigits >= minDigits) {
+      if (intDigits > 15) return '>999T';
+      const scaled = Number(intPart) / 10 ** (minDigits - 1);
+      return `${scaled.toFixed(2)}${suffix}`;
+    }
   }
-  
-  // Pad decimal part to 4 digits if it's too short
-  decimalPart = decimalPart.padEnd(4, '0');
-  
-  // Truncate decimal part to 4 digits
-  decimalPart = decimalPart.slice(0, 4);
-  
-  return `${integerPart}.${decimalPart}`;
+
+  const trimmedFrac = fracPart.slice(0, maxDecimals).replace(/0+$/, '');
+  const withCommas = BigInt(intPart).toLocaleString('en-US');
+  if (intPart === '0' && trimmedFrac === '' ) return `<0.${'0'.repeat(maxDecimals - 1)}1`;
+  return trimmedFrac ? `${withCommas}.${trimmedFrac}` : withCommas;
+}
+
+/**
+ * Parses user input into base units. Returns undefined for invalid / empty input.
+ * Input with more fraction digits than `decimals` is truncated rather than rounded up,
+ * so the user never spends more than they typed.
+ */
+export function parseAmount(input: string, decimals: number): bigint | undefined {
+  const trimmed = input.trim();
+  if (!/^\d*\.?\d*$/.test(trimmed) || trimmed === '' || trimmed === '.') return undefined;
+  const [i, f = ''] = trimmed.split('.');
+  try {
+    return parseUnits(`${i || '0'}.${f.slice(0, decimals) || '0'}`, decimals);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Sanitizes keystrokes for an amount input: digits and one decimal point; commas become dots. */
+export function sanitizeAmountInput(raw: string): string | null {
+  const val = raw.replace(/,/g, '.');
+  return /^\d*\.?\d*$/.test(val) ? val : null;
+}
+
+export function shortAddress(address: string): string {
+  return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }

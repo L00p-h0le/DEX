@@ -1,55 +1,41 @@
-import { useReadContract, useWriteContract, useWaitForTransactionReceipt } from 'wagmi';
-import { erc20Abi } from 'viem';
-import type { Address } from 'viem';
+import { erc20Abi, maxUint256, type Address } from 'viem';
+import { useReadContract } from 'wagmi';
+import { useTx } from './useTx';
 
-export function useERC20Balance(tokenAddress?: Address, owner?: Address) {
+export function useTokenBalance(token?: Address, owner?: Address) {
   return useReadContract({
-    address: tokenAddress,
+    address: token,
     abi: erc20Abi,
     functionName: 'balanceOf',
-    args: owner ? [owner] as const : undefined,
-    query: {
-      enabled: !!tokenAddress && !!owner,
-      refetchInterval: 3000,
-    }
+    args: owner ? [owner] : undefined,
+    query: { enabled: !!token && !!owner },
   });
 }
 
-export function useERC20Allowance(tokenAddress?: Address, owner?: Address, spender?: Address) {
+export function useAllowance(token?: Address, owner?: Address, spender?: Address) {
   return useReadContract({
-    address: tokenAddress,
+    address: token,
     abi: erc20Abi,
     functionName: 'allowance',
-    args: owner && spender ? [owner, spender] as const : undefined,
-    query: {
-      enabled: !!tokenAddress && !!owner && !!spender,
-      refetchInterval: 3000,
-    }
+    args: owner && spender ? [owner, spender] : undefined,
+    query: { enabled: !!token && !!owner && !!spender },
   });
 }
 
-export function useERC20Approve(tokenAddress?: Address) {
-  const { writeContractAsync, data: hash, isPending: isWritePending, error: writeError } = useWriteContract();
-
-  const { isLoading: isWaiting, isSuccess: isConfirmed } = useWaitForTransactionReceipt({
-    hash,
-  });
-
-  const approve = async (spender: Address, amount: bigint) => {
-    if (!tokenAddress) throw new Error("No token address");
-    return writeContractAsync({
-      address: tokenAddress,
-      abi: erc20Abi,
-      functionName: 'approve',
-      args: [spender, amount] as const,
-    } as any);
-  };
-
-  return {
-    approve,
-    hash,
-    isPending: isWritePending || isWaiting,
-    isSuccess: isConfirmed,
-    error: writeError,
-  };
+/**
+ * Approve flow. Defaults to the exact amount (safer: a compromised spender can only take what
+ * was approved). Pass `unlimited` to trade safety for fewer future approvals.
+ */
+export function useApprove() {
+  const tx = useTx();
+  const approve = (token: Address, spender: Address, amount: bigint, symbol: string, unlimited = false) =>
+    tx.run(`Approve ${symbol}`, () =>
+      tx.writeContractAsync({
+        address: token,
+        abi: erc20Abi,
+        functionName: 'approve',
+        args: [spender, unlimited ? maxUint256 : amount],
+      }),
+    );
+  return { approve, isBusy: tx.isBusy };
 }

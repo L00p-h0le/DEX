@@ -1,5 +1,5 @@
 {
-  "name": "frontend",
+  "name": "unidex-frontend",
   "private": true,
   "version": "0.0.0",
   "type": "module",
@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck": "tsc -b",
+    "sync-abis": "node scripts/sync-abis.mjs",
+    "smoke": "node scripts/smoke-anvil.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.2",
