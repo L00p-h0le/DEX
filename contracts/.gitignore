@@ -18,3 +18,6 @@ docs/
 .env
 .env.*
 !.env.example
+
+# Local Anvil deployment output
+/deployments/31337.json

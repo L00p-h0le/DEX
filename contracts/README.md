@@ -34,7 +34,8 @@ contracts/
 │       ├── DexPairInvariant.t.sol
 │       └── Handler.sol
 └── script/
-    └── Deploy.s.sol
+    ├── Deploy.s.sol      # core only (factory + router)
+    └── DeployAll.s.sol   # core + faucet tokens + seeded pools → deployments/<chainId>.json
 ```
 
 ### Contract Relationships
@@ -112,7 +113,7 @@ cd contracts
 forge test -vv
 ```
 
-65 tests, 0 failures
+77 tests, 0 failures
 
 | Suite | Tests | Coverage |
 | --- | --- | --- |
