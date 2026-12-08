@@ -24,7 +24,7 @@ DEX/
 │   ├── src/
 │   │   ├── Core/       # DexFactory, DexPair
 │   │   └── Periphery/  # DexRouter, DexOracle, DexLibrary
-│   └── test/           # 65 tests — unit, fuzz, invariant
+│   └── test/           # 77 tests — unit, fuzz, invariant
 └── frontend/           # React + Wagmi swap UI
 ```
 
@@ -54,13 +54,15 @@ npm run dev
 
 ## Test Results
 
-**65 tests, 0 failures**
+**77 tests, 0 failures**
 - Ran 11 tests for DexFactory      — 11 passed
-- Ran 17 tests for DexPair         — 17 passed (includes 2 fuzz tests)
+- Ran 16 tests for DexPair         — 16 passed (includes 2 fuzz tests)
+- Ran 7  tests for skim / sync     — 7  passed (includes donation-overflow griefing regression + fuzz)
 - Ran 17 tests for DexLibrary      — 17 passed
 - Ran 9  tests for DexOracle       — 9  passed
 - Ran 10 tests for DexRouter       — 10 passed
-- Ran 1  invariant test            — 1  passed (128,000 calls, 0 reverts)
+- Ran 6  tests for FaucetToken     — 6  passed (rate-limited testnet faucet)
+- Ran 1  invariant test            — 1  passed (includes skim/sync/donation actions, 0 reverts)
 
 The invariant test verifies that `reserve0 * reserve1` never decreases across any randomized sequence of mint, burn, and swap operations — the core safety property of a constant product AMM.
 
@@ -103,7 +105,7 @@ The economic model — constant product formula, 0.3% fee, LP token share math, 
 | DexRouter | ✅ Complete |
 | DexOracle | ✅ Complete |
 | DexLibrary | ✅ Complete |
-| Unit + Fuzz + Invariant Tests | ✅ 65/65 passing |
+| Unit + Fuzz + Invariant Tests | ✅ 77/77 passing |
 | NatSpec Documentation | ✅ Complete |
 | Frontend — Swap UI | ✅ Complete |
 | Frontend — Liquidity UI | ✅ Complete |
