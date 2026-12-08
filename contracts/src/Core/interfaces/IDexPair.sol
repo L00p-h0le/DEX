@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
 /// @title IDexPair Interface
@@ -90,6 +90,13 @@ interface IDexPair {
     /// @param to The address to receive the swapped tokens
     /// @param data Any data passed through by the caller for flash swaps
     function swap(uint amount0Out, uint amount1Out, address to, bytes calldata data) external;
+
+    /// @notice Sends any token balance above the stored reserves to `to`
+    /// @param to The address to receive the excess tokens
+    function skim(address to) external;
+
+    /// @notice Forces the stored reserves to match the current token balances
+    function sync() external;
 
     /// @notice Initializes the pair
     /// @param token0 The address of token0

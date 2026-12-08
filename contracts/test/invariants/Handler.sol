@@ -47,6 +47,19 @@ contract Handler is Test {
         } catch {}
     }
 
+    /// @notice Donate tokens straight to the pair (no mint), then either sync or skim them
+    function donateThenSyncOrSkim(uint96 amount0, uint96 amount1, bool doSync) public {
+        amount0 = uint96(bound(amount0, 0, 100 ether));
+        amount1 = uint96(bound(amount1, 0, 100 ether));
+        token0.mint(address(pair), amount0);
+        token1.mint(address(pair), amount1);
+        if (doSync) {
+            pair.sync(); // reserves can only grow, so k can only grow
+        } else {
+            pair.skim(address(this)); // reserves unchanged
+        }
+    }
+
     function swapToken0ForToken1(uint96 amountIn) public {
         (uint112 reserve0, uint112 reserve1, ) = pair.getReserve();
         if (reserve0 == 0 || reserve1 == 0) return;

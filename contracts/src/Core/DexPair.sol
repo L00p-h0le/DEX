@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
 import {IDexPair} from "./interfaces/IDexPair.sol";
@@ -91,12 +91,12 @@ contract DexPair is IDexPair , ERC20 , ReentrancyGuard {
         if(feeOn) {
             if(_kLast != 0){
                 uint rootK = Math.sqrt(uint256(_reserve0) * uint256(_reserve1));
-                uint rookKLast = Math.sqrt(_kLast);
+                uint rootKLast = Math.sqrt(_kLast);
 
                 uint _totalSupply = totalSupply();
-                if(rootK > rookKLast){
-                    uint numerator = _totalSupply * (rootK - rookKLast);
-                    uint denominator = rootK * 5 + rookKLast;
+                if(rootK > rootKLast){
+                    uint numerator = _totalSupply * (rootK - rootKLast);
+                    uint denominator = rootK * 5 + rootKLast;
                     uint liquidity = numerator / denominator;
 
                     if(liquidity > 0) _mint(feeTo , liquidity);
@@ -115,7 +115,9 @@ contract DexPair is IDexPair , ERC20 , ReentrancyGuard {
     function update(uint balance0 , uint balance1 , uint112 _reserve0 , uint112 _reserve1) private{
         if(balance0 > type(uint112).max || balance1 > type(uint112).max) revert Overflow();
         uint32 blockTimeStamp = uint32(block.timestamp % 2**32);
-        uint32 timeElapsed = blockTimeStamp - blockTimeStampLast;
+        uint32 timeElapsed;
+        // overflow is desired: uint32 timestamps wrap in 2106 and the difference stays correct mod 2^32
+        unchecked { timeElapsed = blockTimeStamp - blockTimeStampLast; }
         if(timeElapsed > 0 && _reserve0 != 0 && _reserve1 != 0){
             unchecked {
                 price0CumulativeLast += uint(UQ112x112.encode(_reserve1).uqdiv(_reserve0)) * timeElapsed; 
@@ -152,7 +154,7 @@ contract DexPair is IDexPair , ERC20 , ReentrancyGuard {
             _mint(address(0) , MINIMUM_LIQUIDITY);
         }
         else{
-            liquidity = Math.min(amount0 * (_totalSupply) / reserve0 , amount1 * (_totalSupply) / reserve1);  
+            liquidity = Math.min(amount0 * _totalSupply / _reserve0 , amount1 * _totalSupply / _reserve1);
         }
 
         if(liquidity == 0) revert Insufficient_LiquidityMinted();
@@ -240,6 +242,28 @@ contract DexPair is IDexPair , ERC20 , ReentrancyGuard {
 
         update(balance0 , balance1 , _reserve0 , _reserve1);
         emit Swap(msg.sender , amount0In , amount1In , amount0Out , amount1Out , to);
+    }
+
+    /// @notice Sends any token balance above the stored reserves to `to`
+    /// @dev Recovery hatch for donated tokens, and for balances pushed above uint112 max
+    ///      (which would otherwise make update() revert forever and brick the pair)
+    /// @param to The address to receive the excess tokens
+    function skim(address to) external nonReentrant {
+        address _token0 = token0;
+        address _token1 = token1;
+        IERC20(_token0).safeTransfer(to, IERC20(_token0).balanceOf(address(this)) - reserve0);
+        IERC20(_token1).safeTransfer(to, IERC20(_token1).balanceOf(address(this)) - reserve1);
+    }
+
+    /// @notice Forces the stored reserves to match the current token balances
+    /// @dev Useful after donations or for rebasing tokens; reverts if a balance exceeds uint112 (use skim first)
+    function sync() external nonReentrant {
+        update(
+            IERC20(token0).balanceOf(address(this)),
+            IERC20(token1).balanceOf(address(this)),
+            reserve0,
+            reserve1
+        );
     }
 
     /// @notice Returns the token name

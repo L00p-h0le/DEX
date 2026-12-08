@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: UNLICENSED
+// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
 import {IDexPair} from '../../Core/interfaces/IDexPair.sol';
@@ -37,7 +37,7 @@ library DexLibrary {
             hex'ff' , 
             factory , 
             keccak256(abi.encodePacked(token0 , token1)),
-            hex'2b86deb63247b19f61e6cc82911ea7f8256645662438e9cb692c3da251877ae0'
+            hex'7defef714244e126bf73549eb1638c5f90d4cecad81b96af88643d249474e7f8'
             )))));
     }
 
