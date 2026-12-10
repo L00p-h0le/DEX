@@ -1,6 +1,7 @@
 import { useSwitchChain } from 'wagmi';
 import { useDeployment } from '../hooks/useDeployment';
 import { DEPLOYMENTS, SUPPORTED_CHAINS } from '../config/deployments';
+import { Button } from './ui/Button';
 
 /** Banner shown when the wallet is on a chain where UNIDEX isn't deployed. */
 export function NetworkGuard() {
@@ -8,25 +9,18 @@ export function NetworkGuard() {
   const { switchChain, isPending } = useSwitchChain();
 
   if (!isWrongNetwork) return null;
-
   const targets = SUPPORTED_CHAINS.filter((c) => DEPLOYMENTS[c.id]);
 
   return (
-    <div role="alert" className="neo-box neo-shadow bg-neo-secondary text-white px-4 py-3 mb-6 flex flex-wrap items-center justify-between gap-3">
+    <div role="alert" className="neo-border shadow-neo bg-warning text-white px-4 py-3 mb-8 flex flex-wrap items-center justify-between gap-3">
       <span className="font-bold">
-        Your wallet is on an unsupported network. UNIDEX runs on {targets.map((c) => c.name).join(' / ') || 'no network yet'}.
+        Wrong network. UNIDEX runs on {targets.map((c) => c.name).join(' or ') || '…nothing yet'}.
       </span>
       <div className="flex gap-2">
         {targets.map((c) => (
-          <button
-            key={c.id}
-            type="button"
-            disabled={isPending}
-            onClick={() => switchChain({ chainId: c.id })}
-            className="neo-button bg-white text-black px-4 py-1 text-sm"
-          >
-            {isPending ? 'Switching…' : `Switch to ${c.name}`}
-          </button>
+          <Button key={c.id} size="sm" variant="outline" loading={isPending} onClick={() => switchChain({ chainId: c.id })}>
+            Switch to {c.name}
+          </Button>
         ))}
       </div>
     </div>

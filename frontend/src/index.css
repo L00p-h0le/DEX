@@ -1,62 +1,143 @@
 @import "tailwindcss";
 
-@theme {
-  --color-neo-bg: #f9f9f9;
-  --color-neo-text: #1b1b1b;
-  --color-neo-primary: #e2ff3b;
-  --color-neo-secondary: #ff3bff;
-  --color-neo-tertiary: #00f0ff;
+/* Class-based dark mode: <html class="dark"> */
+@custom-variant dark (&:where(.dark, .dark *));
 
-  --font-lexend: "Lexend", sans-serif;
-  --font-inter: "Inter", sans-serif;
-  --font-mono: "JetBrains Mono", monospace;
+/* ------------------------------------------------------------------ tokens
+   Raw values live in CSS variables so light/dark is a single class swap.
+   Components only use the semantic Tailwind names below (bg-surface, border-line…). */
+:root {
+  --bg: #f4f1ea;          /* warm paper */
+  --grid: #e4dfd3;
+  --surface: #ffffff;
+  --surface-2: #f6f4ee;
+  --ink: #141414;         /* text */
+  --muted: #5f5b52;
+  --line: #141414;        /* borders */
+  --shadow: #141414;      /* hard offset shadows */
+
+  --primary: #e2ff3b;     /* lime: primary actions */
+  --pink: #ff90e8;        /* Swap accent */
+  --cyan: #7df9ff;        /* Liquidity accent */
+  --orange: #ffb347;      /* Pools accent */
+  --violet: #c4b5fd;      /* Learn accent */
+  --success: #16a34a;
+  --warning: #ea580c;
+  --danger: #dc2626;
+  --on-accent: #141414;   /* text on any accent fill */
+  color-scheme: light;
 }
 
+.dark {
+  --bg: #111111;
+  --grid: #1f1f1f;
+  --surface: #1b1b1b;
+  --surface-2: #242424;
+  --ink: #f2f0ea;
+  --muted: #a8a39a;
+  --line: #f2f0ea;
+  --shadow: #e2ff3b;
+  --success: #4ade80;
+  --warning: #fb923c;
+  --danger: #f87171;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-primary: var(--primary);
+  --color-pink: var(--pink);
+  --color-cyan: var(--cyan);
+  --color-orange: var(--orange);
+  --color-violet: var(--violet);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-on-accent: var(--on-accent);
+
+  --shadow-neo-sm: 2px 2px 0 0 var(--shadow);
+  --shadow-neo: 4px 4px 0 0 var(--shadow);
+  --shadow-neo-lg: 8px 8px 0 0 var(--shadow);
+}
+
+@theme {
+  --font-display: "Lexend", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius-neo: 0px;
+}
+
+/* ------------------------------------------------------------------- base */
 @layer base {
   body {
-    @apply bg-neo-bg text-neo-text font-inter antialiased;
-    background-image: linear-gradient(to right, #e5e5e5 1px, transparent 1px), linear-gradient(to bottom, #e5e5e5 1px, transparent 1px);
+    @apply bg-bg text-ink font-sans antialiased m-0;
+    background-image:
+      linear-gradient(to right, var(--grid) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
     background-size: 40px 40px;
-    margin: 0;
   }
 
-  h1, h2, h3, h4, h5, h6 {
-    @apply font-lexend font-extrabold tracking-tight;
+  h1, h2, h3, h4 {
+    @apply font-display font-extrabold tracking-tight;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--primary);
+    color: #141414;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }
 
-@layer components {
-  .neo-box {
-    @apply border-[3px] border-black bg-white;
-  }
-  
-  .neo-shadow {
-    box-shadow: 4px 4px 0px 0px #000;
-  }
+/* -------------------------------------------------------------- utilities */
+@utility neo-border {
+  border: 3px solid var(--line);
+}
 
-  .neo-shadow-heavy {
-    box-shadow: 8px 8px 0px 0px #000;
+@utility neo-press {
+  transition: transform 80ms ease, box-shadow 80ms ease;
+  &:not(:disabled):hover {
+    transform: translate(-1px, -1px);
+    box-shadow: 5px 5px 0 0 var(--shadow);
   }
+  &:not(:disabled):active {
+    transform: translate(3px, 3px);
+    box-shadow: 1px 1px 0 0 var(--shadow);
+  }
+}
 
-  .neo-button {
-    @apply border-[3px] border-black bg-white transition-transform font-lexend font-bold px-6 py-3 cursor-pointer;
-    box-shadow: 4px 4px 0px 0px #000;
-  }
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
 
-  .neo-button:active {
-    transform: translate(2px, 2px);
-    box-shadow: 2px 2px 0px 0px #000;
-  }
-  
-  .neo-button-primary {
-    @apply bg-neo-primary hover:brightness-110;
-  }
+/* Native <dialog> animation (Modal component) */
+dialog.neo-dialog[open] {
+  animation: dialog-in 140ms ease-out;
+}
+dialog.neo-dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(2px);
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
 
-  .neo-button-secondary {
-    @apply bg-neo-secondary text-white hover:brightness-110;
-  }
-
-  .neo-input {
-    @apply border-[3px] border-black bg-white w-full px-4 py-3 font-mono text-lg focus:outline-none focus:bg-[#fdffe0];
-  }
+@keyframes shimmer {
+  100% { transform: translateX(100%); }
 }

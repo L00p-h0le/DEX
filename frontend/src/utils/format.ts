@@ -31,6 +31,16 @@ export function formatAmount(value: bigint | undefined, decimals: number, maxDec
  * Input with more fraction digits than `decimals` is truncated rather than rounded up,
  * so the user never spends more than they typed.
  */
+/** Trims a full-precision decimal string for display (derived, read-only amounts). Truncates, never rounds up. */
+export function trimDecimals(value: string, maxFraction = 8): string {
+  const [int, frac = ''] = value.split('.');
+  // keep more digits for tiny values so they don't collapse to 0
+  const lead = frac.match(/^0*/)?.[0].length ?? 0;
+  const keep = int === '0' ? Math.max(maxFraction, lead + 4) : maxFraction;
+  const cut = frac.slice(0, keep).replace(/0+$/, '');
+  return cut ? `${int}.${cut}` : int;
+}
+
 export function parseAmount(input: string, decimals: number): bigint | undefined {
   const trimmed = input.trim();
   if (!/^\d*\.?\d*$/.test(trimmed) || trimmed === '' || trimmed === '.') return undefined;

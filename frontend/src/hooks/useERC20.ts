@@ -36,6 +36,7 @@ export function useApprove() {
         functionName: 'approve',
         args: [spender, unlimited ? maxUint256 : amount],
       }),
+      { modal: false },
     );
   return { approve, isBusy: tx.isBusy };
 }

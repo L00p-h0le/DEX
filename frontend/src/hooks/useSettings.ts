@@ -39,6 +39,14 @@ export function useSettings() {
   return { ...settings, setSettings };
 }
 
+/** Risk message for a slippage tolerance, if any. */
+export function slippageWarning(bps: number): { tone: 'warning' | 'danger'; text: string } | undefined {
+  if (bps < 5) return { tone: 'warning', text: 'Very low slippage: your transaction may fail if the price moves at all.' };
+  if (bps > 500) return { tone: 'danger', text: 'High slippage: bots can sandwich your trade for up to this much.' };
+  if (bps > 100) return { tone: 'warning', text: 'Above 1%: your trade may be front-run.' };
+  return undefined;
+}
+
 /** Unix-seconds deadline from now. */
 export function deadlineFromNow(minutes: number): bigint {
   return BigInt(Math.floor(Date.now() / 1000) + Math.max(1, minutes) * 60);

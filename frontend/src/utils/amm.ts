@@ -98,6 +98,14 @@ export function orderReserves(
   return tokenA.toLowerCase() === token0.toLowerCase() ? [reserve0, reserve1] : [reserve1, reserve0];
 }
 
+/** Text color class for a price impact: green < 1% <= orange < 5% <= red. */
+export function impactTone(bps: bigint | undefined): string {
+  if (bps === undefined) return '';
+  if (bps >= 500n) return 'text-danger';
+  if (bps >= 100n) return 'text-warning';
+  return 'text-success';
+}
+
 /** Formats bps as a percentage string, e.g. 37n -> "0.37%" */
 export function formatBps(bps: bigint): string {
   return `${(Number(bps) / 100).toFixed(2)}%`;

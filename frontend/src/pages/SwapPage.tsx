@@ -1,0 +1,223 @@
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { formatUnits, type Address } from 'viem';
+import { useConnection } from 'wagmi';
+import { motion } from 'motion/react';
+import { Card } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { Stepper, type Step } from '../components/ui/misc';
+import { PageHeader } from '../components/layout/PageHeader';
+import { TokenAmountInput } from '../components/token/TokenAmountInput';
+import { SettingsPopover } from '../components/SettingsPopover';
+import { SwapDetails } from '../components/SwapDetails';
+import { WalletButton } from '../components/wallet/WalletButton';
+import { ROUTER_ABI } from '../constants/abi';
+import { useDeployment } from '../hooks/useDeployment';
+import { useToken } from '../hooks/useToken';
+import { useTokenList } from '../hooks/useTokenList';
+import { usePair } from '../hooks/usePair';
+import { useAmountsOut } from '../hooks/useRouter';
+import { useAllowance, useApprove, useTokenBalance } from '../hooks/useERC20';
+import { useTx } from '../hooks/useTx';
+import { useDebounced } from '../hooks/useDebounced';
+import { deadlineFromNow, useSettings } from '../hooks/useSettings';
+import { applySlippage, priceImpactBps } from '../utils/amm';
+import { parseAmount, trimDecimals } from '../utils/format';
+
+export function SwapPage() {
+  const { address: account } = useConnection();
+  const { deployment, isWrongNetwork } = useDeployment();
+  const { slippageBps, deadlineMinutes } = useSettings();
+  const { resolve, toParam } = useTokenList();
+
+  // Token pair lives in the URL: /swap?in=USDC&out=WETH (shareable, survives reload)
+  const [params, setParams] = useSearchParams();
+  const tokenInAddr = resolve(params.get('in'));
+  const tokenOutAddr = resolve(params.get('out'));
+  const setPair = (inAddr?: string, outAddr?: string) => {
+    const next = new URLSearchParams();
+    const i = toParam(inAddr);
+    const o = toParam(outAddr);
+    if (i) next.set('in', i);
+    if (o) next.set('out', o);
+    setParams(next, { replace: true });
+  };
+
+  const [amountIn, setAmountIn] = useState('');
+  const [flips, setFlips] = useState(0);
+  const [approvedToken, setApprovedToken] = useState<string>();
+
+  const { token: inToken } = useToken(tokenInAddr);
+  const { token: outToken } = useToken(tokenOutAddr);
+
+  // Quote only once typing settles; the swap must use exactly the amount that was quoted.
+  const debouncedAmountIn = useDebounced(amountIn);
+  const isTyping = debouncedAmountIn !== amountIn;
+  const parsedIn = inToken ? parseAmount(debouncedAmountIn, inToken.decimals) : undefined;
+
+  const path = inToken && outToken && inToken.address !== outToken.address ? [inToken.address, outToken.address] : undefined;
+  const { data: amounts, isError: quoteFailed, isFetching: isQuoting } = useAmountsOut(parsedIn, path);
+  const amountOut = amounts?.[amounts.length - 1];
+
+  const pair = usePair(inToken?.address, outToken?.address);
+  const { data: balanceIn } = useTokenBalance(inToken?.address, account);
+  const { data: balanceOut } = useTokenBalance(outToken?.address, account);
+  const { data: allowance } = useAllowance(inToken?.address, account, deployment?.router);
+
+  const { approve, isBusy: isApproving } = useApprove();
+  const swapTx = useTx();
+
+  const impactBps = parsedIn && pair.reserveA ? priceImpactBps(parsedIn, pair.reserveA) : undefined;
+  const minOut = amountOut !== undefined ? applySlippage(amountOut, slippageBps) : undefined;
+  const midPrice =
+    inToken && outToken && pair.reserveA && pair.reserveB
+      ? Number(formatUnits(pair.reserveB, outToken.decimals)) / Number(formatUnits(pair.reserveA, inToken.decimals))
+      : undefined;
+
+  const selectIn = (addr: Address) => (addr === tokenOutAddr ? setPair(addr, tokenInAddr) : setPair(addr, tokenOutAddr));
+  const selectOut = (addr: Address) => (addr === tokenInAddr ? setPair(tokenOutAddr, addr) : setPair(tokenInAddr, addr));
+  const flip = () => {
+    setPair(tokenOutAddr, tokenInAddr);
+    if (amountOut !== undefined && outToken) setAmountIn(formatUnits(amountOut, outToken.decimals));
+    setFlips((f) => f + 1);
+  };
+
+  const handleApprove = async () => {
+    if (!inToken || !deployment || !parsedIn) return;
+    const receipt = await approve(inToken.address, deployment.router, parsedIn, inToken.symbol);
+    if (receipt) setApprovedToken(inToken.address);
+  };
+
+  const handleSwap = async () => {
+    if (!deployment || !account || !path || !parsedIn || minOut === undefined || !inToken || !outToken) return;
+    const receipt = await swapTx.run(`Swap ${inToken.symbol} for ${outToken.symbol}`, () =>
+      swapTx.writeContractAsync({
+        address: deployment.router,
+        abi: ROUTER_ABI,
+        functionName: 'swapExactTokensForTokens',
+        args: [parsedIn, minOut, path as Address[], account, deadlineFromNow(deadlineMinutes)],
+      }),
+    );
+    if (receipt) {
+      setAmountIn('');
+      setApprovedToken(undefined);
+    }
+  };
+
+  const needsApproval = allowance !== undefined && parsedIn !== undefined && allowance < parsedIn;
+  const showSteps = !!inToken && (needsApproval || approvedToken === inToken.address);
+  const steps: Step[] = inToken
+    ? [
+        { label: `Approve ${inToken.symbol}`, state: needsApproval ? 'active' : 'done' },
+        { label: 'Swap', state: needsApproval ? 'todo' : 'active' },
+      ]
+    : [];
+
+  const highImpact = impactBps !== undefined && impactBps >= 500n;
+  const quoteReady = !!inToken && !!outToken && amountOut !== undefined && amountOut > 0n && parsedIn !== undefined && !isTyping;
+
+  const action = (() => {
+    if (!account) return <WalletButton fullWidth size="lg" />;
+    const disabled = (label: string) => (
+      <Button fullWidth size="lg" variant="secondary" disabled>
+        {label}
+      </Button>
+    );
+    if (isWrongNetwork || !deployment) return disabled('Unsupported network');
+    if (!inToken || !outToken) return disabled('Select a token');
+    if (pair.notCreated) return disabled('No pool for this pair yet');
+    if (!amountIn || parsedIn === 0n) return disabled('Enter an amount');
+    if (isTyping || (isQuoting && !amounts)) return disabled('Fetching best price…');
+    if (quoteFailed || amountOut === undefined || amountOut === 0n) return disabled('Insufficient liquidity');
+    if (balanceIn !== undefined && parsedIn !== undefined && parsedIn > balanceIn) return disabled(`Insufficient ${inToken.symbol}`);
+    if (needsApproval)
+      return (
+        <Button fullWidth size="lg" loading={isApproving} onClick={handleApprove}>
+          Approve {inToken.symbol}
+        </Button>
+      );
+    return (
+      <Button fullWidth size="lg" variant={highImpact ? 'danger' : 'primary'} loading={swapTx.isBusy} onClick={handleSwap}>
+        {highImpact ? 'Swap anyway: high price impact' : 'Swap'}
+      </Button>
+    );
+  })();
+
+  return (
+    <div className="max-w-lg mx-auto">
+      <PageHeader eyebrow="Trade" title="Swap" description="Trade tokens against the constant-product pools." />
+
+      <Card accent="pink" elevation="lifted">
+        <div className="flex items-center justify-between mb-4">
+          <span className="text-sm font-bold uppercase text-muted">Slippage {slippageBps / 100}%</span>
+          <SettingsPopover />
+        </div>
+
+        <div className="relative flex flex-col gap-2">
+          <TokenAmountInput
+            label="You pay"
+            amount={amountIn}
+            onAmountChange={setAmountIn}
+            token={inToken}
+            onTokenChange={selectIn}
+            otherToken={tokenOutAddr}
+            balance={balanceIn}
+          />
+
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10">
+            <motion.button
+              type="button"
+              aria-label="Switch tokens"
+              onClick={flip}
+              animate={{ rotate: flips * 180 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
+              className="size-11 grid place-items-center bg-primary text-on-accent neo-border shadow-neo-sm cursor-pointer"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
+                <path d="M12 4v16M5 13l7 7 7-7" />
+              </svg>
+            </motion.button>
+          </div>
+
+          <TokenAmountInput
+            label="You receive"
+            amount={quoteReady ? trimDecimals(formatUnits(amountOut, outToken.decimals)) : ''}
+            readOnly
+            loading={!!parsedIn && !!path && (isTyping || (isQuoting && !amounts))}
+            token={outToken}
+            onTokenChange={selectOut}
+            otherToken={tokenInAddr}
+            balance={balanceOut}
+          />
+        </div>
+
+        {quoteReady && minOut !== undefined && (
+          <div className="mt-3">
+            <SwapDetails
+              tokenIn={inToken}
+              tokenOut={outToken}
+              amountIn={parsedIn}
+              amountOut={amountOut}
+              minOut={minOut}
+              midPrice={midPrice}
+              impactBps={impactBps}
+              route={[inToken, outToken]}
+              slippageBps={slippageBps}
+            />
+          </div>
+        )}
+
+        {highImpact && quoteReady && (
+          <p role="alert" className="mt-3 mb-0 neo-border bg-danger/10 text-danger font-bold text-sm p-3">
+            This trade moves the price by more than 5%. You will get noticeably less than the current rate.
+          </p>
+        )}
+
+        <div className="mt-4">
+          {showSteps && <Stepper steps={steps} />}
+          {action}
+        </div>
+      </Card>
+    </div>
+  );
+}

@@ -1,0 +1,474 @@
+import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { formatUnits, type Address } from 'viem';
+import { useConnection } from 'wagmi';
+import { Card } from '../components/ui/Card';
+import { Button } from '../components/ui/Button';
+import { Badge, Row, SegmentedControl, Skeleton, Stepper, type Step } from '../components/ui/misc';
+import { PageHeader } from '../components/layout/PageHeader';
+import { TokenAmountInput } from '../components/token/TokenAmountInput';
+import { TokenPicker } from '../components/token/TokenPicker';
+import { TokenLogo } from '../components/token/TokenLogo';
+import { SettingsPopover } from '../components/SettingsPopover';
+import { WalletButton } from '../components/wallet/WalletButton';
+import { ROUTER_ABI } from '../constants/abi';
+import type { Token } from '../config/deployments';
+import { useDeployment } from '../hooks/useDeployment';
+import { useToken } from '../hooks/useToken';
+import { useTokenList } from '../hooks/useTokenList';
+import { usePair, type PairState } from '../hooks/usePair';
+import { useAllowance, useApprove, useTokenBalance } from '../hooks/useERC20';
+import { useTx } from '../hooks/useTx';
+import { deadlineFromNow, useSettings } from '../hooks/useSettings';
+import { applySlippage, estimateLiquidityMinted, formatBps, poolShareBps, quote } from '../utils/amm';
+import { formatAmount, parseAmount, sanitizeAmountInput, trimDecimals } from '../utils/format';
+
+const LP_DECIMALS = 18;
+type Tab = 'add' | 'remove';
+
+export function LiquidityPage() {
+  const { address: account } = useConnection();
+  const { resolve, toParam } = useTokenList();
+  const [params, setParams] = useSearchParams();
+
+  const tab: Tab = params.get('tab') === 'remove' ? 'remove' : 'add';
+  const aAddr = resolve(params.get('a'));
+  const bAddr = resolve(params.get('b'));
+
+  const update = (patch: { a?: string; b?: string; tab?: Tab }) => {
+    const next = new URLSearchParams();
+    const a = toParam(patch.a ?? aAddr);
+    const b = toParam(patch.b ?? bAddr);
+    if (a) next.set('a', a);
+    if (b) next.set('b', b);
+    const t = patch.tab ?? tab;
+    if (t === 'remove') next.set('tab', 'remove');
+    setParams(next, { replace: true });
+  };
+  const selectA = (addr: Address) => (addr === bAddr ? update({ a: addr, b: aAddr }) : update({ a: addr }));
+  const selectB = (addr: Address) => (addr === aAddr ? update({ a: bAddr, b: addr }) : update({ b: addr }));
+
+  const { token: tA } = useToken(aAddr);
+  const { token: tB } = useToken(bAddr);
+  const pair = usePair(tA?.address, tB?.address);
+  const { data: lpBalance } = useTokenBalance(pair.pairAddress, account);
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Earn"
+        title="Liquidity"
+        description="Deposit both tokens of a pair to earn 0.3% of every trade through it, paid pro-rata to LP token holders."
+      />
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
+        <Card accent="cyan" elevation="lifted" className="max-w-xl w-full">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div className="flex items-center gap-2">
+              <TokenPicker token={tA} onChange={selectA} otherToken={bAddr} label="Token A" />
+              <span aria-hidden className="font-black text-xl">+</span>
+              <TokenPicker token={tB} onChange={selectB} otherToken={aAddr} label="Token B" />
+            </div>
+            <SettingsPopover />
+          </div>
+
+          <div className="mb-5">
+            <SegmentedControl<Tab>
+              label="Liquidity action"
+              value={tab}
+              onChange={(t) => update({ tab: t })}
+              segments={[
+                { value: 'add', label: 'Add' },
+                { value: 'remove', label: 'Remove' },
+              ]}
+            />
+          </div>
+
+          {tab === 'add' ? (
+            <AddLiquidity tA={tA} tB={tB} pair={pair} selectA={selectA} selectB={selectB} />
+          ) : (
+            <RemoveLiquidity tA={tA} tB={tB} pair={pair} lpBalance={lpBalance} />
+          )}
+        </Card>
+
+        <PoolOverview tA={tA} tB={tB} pair={pair} lpBalance={lpBalance} />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- overview
+
+function PoolOverview({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; pair: PairState; lpBalance?: bigint }) {
+  if (!tA || !tB) {
+    return (
+      <Card elevation="flat" className="bg-surface-2">
+        <p className="m-0 font-bold">Pick two tokens to see the pool.</p>
+      </Card>
+    );
+  }
+
+  const has = pair.reserveA !== undefined && pair.reserveB !== undefined && !!pair.totalSupply;
+  const price = has && pair.reserveA! > 0n
+    ? Number(formatUnits(pair.reserveB!, tB.decimals)) / Number(formatUnits(pair.reserveA!, tA.decimals))
+    : undefined;
+  const share = has && lpBalance !== undefined ? poolShareBps(lpBalance, pair.totalSupply!) : undefined;
+  const ownedA = has && lpBalance ? (lpBalance * pair.reserveA!) / pair.totalSupply! : undefined;
+  const ownedB = has && lpBalance ? (lpBalance * pair.reserveB!) / pair.totalSupply! : undefined;
+
+  return (
+    <Card elevation="raised" className="flex flex-col gap-4">
+      <div className="flex items-center gap-2">
+        <span className="flex -space-x-2">
+          <TokenLogo symbol={tA.symbol} address={tA.address} />
+          <TokenLogo symbol={tB.symbol} address={tB.address} />
+        </span>
+        <h2 className="m-0 text-lg uppercase">
+          {tA.symbol}/{tB.symbol}
+        </h2>
+        {pair.notCreated && <Badge tone="warning">New pool</Badge>}
+      </div>
+
+      {pair.isLoading ? (
+        <Skeleton className="h-24 w-full" />
+      ) : pair.notCreated ? (
+        <p className="m-0 text-sm">This pool doesn&apos;t exist yet. Adding liquidity will create it.</p>
+      ) : (
+        <dl className="m-0">
+          <Row label={`${tA.symbol} pooled`}>{formatAmount(pair.reserveA, tA.decimals)}</Row>
+          <Row label={`${tB.symbol} pooled`}>{formatAmount(pair.reserveB, tB.decimals)}</Row>
+          <Row label="Price">
+            1 {tA.symbol} = {price !== undefined ? price.toPrecision(6) : '—'} {tB.symbol}
+          </Row>
+          <Row label="LP supply">{formatAmount(pair.totalSupply, LP_DECIMALS)}</Row>
+        </dl>
+      )}
+
+      {!!lpBalance && lpBalance > 0n && (
+        <div className="neo-border bg-cyan/30 p-3">
+          <p className="m-0 mb-1 text-xs font-bold uppercase">Your position</p>
+          <dl className="m-0">
+            <Row label="LP tokens">{formatAmount(lpBalance, LP_DECIMALS, 6)}</Row>
+            <Row label="Pool share">{share !== undefined ? formatBps(share) : '—'}</Row>
+            <Row label={tA.symbol}>{formatAmount(ownedA, tA.decimals)}</Row>
+            <Row label={tB.symbol}>{formatAmount(ownedB, tB.decimals)}</Row>
+          </dl>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+// --------------------------------------------------------------------- add
+
+function AddLiquidity({
+  tA,
+  tB,
+  pair,
+  selectA,
+  selectB,
+}: {
+  tA?: Token;
+  tB?: Token;
+  pair: PairState;
+  selectA: (a: Address) => void;
+  selectB: (a: Address) => void;
+}) {
+  const { address: account } = useConnection();
+  const { deployment, isWrongNetwork } = useDeployment();
+  const { slippageBps, deadlineMinutes } = useSettings();
+
+  // Uniswap-interface pattern: store only what the user typed; derive the other side.
+  const [independent, setIndependent] = useState<'A' | 'B'>('A');
+  const [typedA, setTypedA] = useState('');
+  const [typedB, setTypedB] = useState('');
+
+  const hasLiquidity = !!pair.reserveA && !!pair.reserveB;
+  const parsedTypedA = tA ? parseAmount(typedA, tA.decimals) : undefined;
+  const parsedTypedB = tB ? parseAmount(typedB, tB.decimals) : undefined;
+
+  let amountA = parsedTypedA;
+  let amountB = parsedTypedB;
+  if (hasLiquidity) {
+    if (independent === 'A') amountB = parsedTypedA ? quote(parsedTypedA, pair.reserveA!, pair.reserveB!) : undefined;
+    else amountA = parsedTypedB ? quote(parsedTypedB, pair.reserveB!, pair.reserveA!) : undefined;
+  }
+  const displayA = hasLiquidity && independent === 'B' ? (amountA !== undefined && tA ? trimDecimals(formatUnits(amountA, tA.decimals)) : '') : typedA;
+  const displayB = hasLiquidity && independent === 'A' ? (amountB !== undefined && tB ? trimDecimals(formatUnits(amountB, tB.decimals)) : '') : typedB;
+
+  const { data: balanceA } = useTokenBalance(tA?.address, account);
+  const { data: balanceB } = useTokenBalance(tB?.address, account);
+  const { data: allowanceA } = useAllowance(tA?.address, account, deployment?.router);
+  const { data: allowanceB } = useAllowance(tB?.address, account, deployment?.router);
+  const { approve, isBusy: isApproving } = useApprove();
+  const addTx = useTx();
+
+  const estimatedLP =
+    amountA && amountB ? estimateLiquidityMinted(amountA, amountB, pair.reserveA ?? 0n, pair.reserveB ?? 0n, pair.totalSupply ?? 0n) : 0n;
+  const shareBps = poolShareBps(estimatedLP, (pair.totalSupply ?? 0n) + estimatedLP);
+
+  const needA = allowanceA !== undefined && !!amountA && allowanceA < amountA;
+  const needB = allowanceB !== undefined && !!amountB && allowanceB < amountB;
+
+  const handleAdd = async () => {
+    if (!deployment || !account || !tA || !tB || !amountA || !amountB) return;
+    const receipt = await addTx.run(`Add ${tA.symbol}/${tB.symbol} liquidity`, () =>
+      addTx.writeContractAsync({
+        address: deployment.router,
+        abi: ROUTER_ABI,
+        functionName: 'addLiquidity',
+        args: [
+          tA.address,
+          tB.address,
+          amountA,
+          amountB,
+          applySlippage(amountA, slippageBps),
+          applySlippage(amountB, slippageBps),
+          account,
+          deadlineFromNow(deadlineMinutes),
+        ],
+      }),
+    );
+    if (receipt) {
+      setTypedA('');
+      setTypedB('');
+    }
+  };
+
+  const steps: Step[] =
+    tA && tB && (needA || needB)
+      ? [
+          { label: `Approve ${tA.symbol}`, state: needA ? 'active' : 'done' },
+          { label: `Approve ${tB.symbol}`, state: needB ? (needA ? 'todo' : 'active') : 'done' },
+          { label: 'Add', state: 'todo' },
+        ]
+      : [];
+
+  const action = (() => {
+    if (!account) return <WalletButton fullWidth size="lg" />;
+    const disabled = (label: string) => (
+      <Button fullWidth size="lg" variant="secondary" disabled>
+        {label}
+      </Button>
+    );
+    if (isWrongNetwork || !deployment) return disabled('Unsupported network');
+    if (!tA || !tB) return disabled('Select tokens');
+    if (!amountA || !amountB) return disabled('Enter amounts');
+    if (balanceA !== undefined && amountA > balanceA) return disabled(`Insufficient ${tA.symbol}`);
+    if (balanceB !== undefined && amountB > balanceB) return disabled(`Insufficient ${tB.symbol}`);
+    if (needA)
+      return (
+        <Button fullWidth size="lg" loading={isApproving} onClick={() => approve(tA.address, deployment.router, amountA, tA.symbol)}>
+          Approve {tA.symbol}
+        </Button>
+      );
+    if (needB)
+      return (
+        <Button fullWidth size="lg" loading={isApproving} onClick={() => approve(tB.address, deployment.router, amountB, tB.symbol)}>
+          Approve {tB.symbol}
+        </Button>
+      );
+    if (estimatedLP === 0n) return disabled('Deposit too small');
+    return (
+      <Button fullWidth size="lg" loading={addTx.isBusy} onClick={handleAdd}>
+        {pair.notCreated ? 'Create pool & add liquidity' : 'Add liquidity'}
+      </Button>
+    );
+  })();
+
+  return (
+    <div className="flex flex-col gap-2">
+      <TokenAmountInput
+        label="Deposit A"
+        amount={displayA}
+        onAmountChange={(v) => {
+          setTypedA(v);
+          setIndependent('A');
+        }}
+        token={tA}
+        onTokenChange={selectA}
+        otherToken={tB?.address}
+        balance={balanceA}
+      />
+      <div aria-hidden className="text-center font-black text-2xl leading-none">+</div>
+      <TokenAmountInput
+        label="Deposit B"
+        amount={displayB}
+        onAmountChange={(v) => {
+          setTypedB(v);
+          setIndependent('B');
+        }}
+        token={tB}
+        onTokenChange={selectB}
+        otherToken={tA?.address}
+        balance={balanceB}
+      />
+
+      {tA && tB && !hasLiquidity && !pair.isLoading && (
+        <p className="m-0 neo-border bg-primary text-on-accent p-3 text-sm font-bold">
+          You are the first liquidity provider. The ratio you deposit sets the starting price, and arbitrageurs will trade against a
+          mispriced pool at your expense.
+        </p>
+      )}
+
+      {tA && tB && amountA && amountB && estimatedLP > 0n && (
+        <dl className="m-0 neo-border bg-surface-2 px-4 py-2">
+          <Row label="LP tokens (est.)">{formatAmount(estimatedLP, LP_DECIMALS, 6)}</Row>
+          <Row label="Share of pool">{formatBps(shareBps)}</Row>
+          <Row label="Min deposited" hint={`Reverts if the pool ratio moves more than ${slippageBps / 100}% before your transaction lands.`}>
+            {formatAmount(applySlippage(amountA, slippageBps), tA.decimals)} {tA.symbol} · {formatAmount(applySlippage(amountB, slippageBps), tB.decimals)}{' '}
+            {tB.symbol}
+          </Row>
+        </dl>
+      )}
+
+      <div className="mt-2">
+        <Stepper steps={steps} />
+        {action}
+      </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ remove
+
+function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; pair: PairState; lpBalance?: bigint }) {
+  const { address: account } = useConnection();
+  const { deployment, isWrongNetwork } = useDeployment();
+  const { slippageBps, deadlineMinutes } = useSettings();
+  const [liquidity, setLiquidity] = useState('');
+
+  const { data: lpAllowance } = useAllowance(pair.pairAddress, account, deployment?.router);
+  const { approve, isBusy: isApproving } = useApprove();
+  const removeTx = useTx();
+
+  const parsed = parseAmount(liquidity, LP_DECIMALS);
+  const canEstimate = !!parsed && !!pair.totalSupply && pair.reserveA !== undefined && pair.reserveB !== undefined;
+  const estA = canEstimate ? (parsed! * pair.reserveA!) / pair.totalSupply! : 0n;
+  const estB = canEstimate ? (parsed! * pair.reserveB!) / pair.totalSupply! : 0n;
+  const pct = parsed && lpBalance ? Number((parsed * 100n) / lpBalance) : 0;
+
+  const setPercent = (p: number) => {
+    if (lpBalance === undefined) return;
+    setLiquidity(formatUnits((lpBalance * BigInt(p)) / 100n, LP_DECIMALS));
+  };
+
+  const handleRemove = async () => {
+    if (!deployment || !account || !tA || !tB || !parsed) return;
+    const receipt = await removeTx.run(`Remove ${tA.symbol}/${tB.symbol} liquidity`, () =>
+      removeTx.writeContractAsync({
+        address: deployment.router,
+        abi: ROUTER_ABI,
+        functionName: 'removeLiquidity',
+        args: [tA.address, tB.address, parsed, applySlippage(estA, slippageBps), applySlippage(estB, slippageBps), account, deadlineFromNow(deadlineMinutes)],
+      }),
+    );
+    if (receipt) setLiquidity('');
+  };
+
+  const needsApproval = lpAllowance !== undefined && !!parsed && lpAllowance < parsed;
+
+  const action = (() => {
+    if (!account) return <WalletButton fullWidth size="lg" />;
+    const disabled = (label: string) => (
+      <Button fullWidth size="lg" variant="secondary" disabled>
+        {label}
+      </Button>
+    );
+    if (isWrongNetwork || !deployment) return disabled('Unsupported network');
+    if (!tA || !tB) return disabled('Select tokens');
+    if (pair.notCreated) return disabled('Pool not found');
+    if (!lpBalance) return disabled('No liquidity in this pool');
+    if (!parsed) return disabled('Enter an amount');
+    if (parsed > lpBalance) return disabled('Insufficient LP balance');
+    if (needsApproval && pair.pairAddress)
+      return (
+        <Button fullWidth size="lg" loading={isApproving} onClick={() => approve(pair.pairAddress!, deployment.router, parsed, 'LP token')}>
+          Approve LP token
+        </Button>
+      );
+    return (
+      <Button fullWidth size="lg" loading={removeTx.isBusy} onClick={handleRemove}>
+        Remove liquidity
+      </Button>
+    );
+  })();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="neo-border bg-surface p-4">
+        <div className="flex justify-between items-center mb-2 text-xs font-bold uppercase text-muted">
+          <label htmlFor="lp-amount">LP tokens to burn</label>
+          <span className="font-mono normal-case">Balance: {formatAmount(lpBalance, LP_DECIMALS, 6)}</span>
+        </div>
+        <input
+          id="lp-amount"
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          placeholder="0"
+          value={liquidity}
+          onChange={(e) => {
+            const v = sanitizeAmountInput(e.target.value);
+            if (v !== null) setLiquidity(v);
+          }}
+          className="w-full bg-transparent font-display font-extrabold text-3xl tabular focus:outline-none placeholder:text-muted/50"
+        />
+        <input
+          type="range"
+          min={0}
+          max={100}
+          step={1}
+          value={Math.min(100, pct)}
+          disabled={!lpBalance}
+          aria-label="Percent of your liquidity"
+          onChange={(e) => setPercent(Number(e.target.value))}
+          className="w-full mt-3 accent-[var(--ink)]"
+        />
+        <div className="flex gap-2 mt-2">
+          {[25, 50, 75, 100].map((p) => (
+            <button
+              key={p}
+              type="button"
+              disabled={!lpBalance}
+              onClick={() => setPercent(p)}
+              className="flex-1 py-1 border-2 border-line bg-surface-2 text-xs font-bold hover:bg-cyan hover:text-on-accent disabled:opacity-50"
+            >
+              {p === 100 ? 'MAX' : `${p}%`}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tA && tB && canEstimate && (
+        <dl className="m-0 neo-border bg-surface-2 px-4 py-2">
+          <Row label="You receive (est.)">
+            <span className="flex flex-col items-end">
+              <span className="flex items-center gap-1">
+                {formatAmount(estA, tA.decimals)} <TokenLogo symbol={tA.symbol} address={tA.address} size="sm" /> {tA.symbol}
+              </span>
+              <span className="flex items-center gap-1">
+                {formatAmount(estB, tB.decimals)} <TokenLogo symbol={tB.symbol} address={tB.address} size="sm" /> {tB.symbol}
+              </span>
+            </span>
+          </Row>
+          <Row label="Minimum" hint={`Reverts if you would receive less (slippage ${slippageBps / 100}%).`}>
+            {formatAmount(applySlippage(estA, slippageBps), tA.decimals)} · {formatAmount(applySlippage(estB, slippageBps), tB.decimals)}
+          </Row>
+        </dl>
+      )}
+
+      <div>
+        {needsApproval && tA && tB && (
+          <Stepper
+            steps={[
+              { label: 'Approve LP', state: 'active' },
+              { label: 'Remove', state: 'todo' },
+            ]}
+          />
+        )}
+        {action}
+      </div>
+    </div>
+  );
+}
