@@ -21,6 +21,9 @@ import { anvil } from 'viem/chains';
 import { ALL_ERRORS_ABI, FAUCET_TOKEN_ABI, PAIR_ABI, ROUTER_ABI, FACTORY_ABI } from '../src/constants/abi.ts';
 import { applySlippage, getAmountOut, orderReserves, priceImpactBps, formatBps } from '../src/utils/amm.ts';
 import { DEPLOYMENTS } from '../src/config/deployments.ts';
+import { bestRoute, type PoolEdge } from '../src/utils/routing.ts';
+import { lpPermitTypedData } from '../src/utils/permit.ts';
+import { parseSignature } from 'viem';
 
 // Anvil account #1 (public test key), so the deployer's balances are untouched
 const account = privateKeyToAccount('0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d');
@@ -40,7 +43,11 @@ function check(label: string, ok: boolean, detail = '') {
 }
 
 async function send(req: Parameters<typeof wallet.writeContract>[0]) {
-  const hash = await wallet.writeContract(req);
+  // Pad the estimate like a wallet does: if the estimate is simulated in the same second as the
+  // last block, DexPair._update skips the price-accumulator writes (timeElapsed == 0), but the
+  // mined block has a later timestamp and performs them, so a raw estimate can run out of gas.
+  const est = await pub.estimateContractGas({ ...req, account } as Parameters<typeof pub.estimateContractGas>[0]);
+  const hash = await wallet.writeContract({ ...req, gas: (est * 125n) / 100n } as typeof req);
   const receipt = await pub.waitForTransactionReceipt({ hash });
   if (receipt.status !== 'success') throw new Error(`reverted: ${hash}`);
   return receipt;
@@ -94,6 +101,29 @@ async function main() {
   const routed = (await pub.readContract({ address: d.router, abi: ROUTER_ABI, functionName: 'getAmountsOut', args: [big, [USDC.address, WETH.address, WBTC.address]] }))[2];
   check('multi-hop USDC→WETH→WBTC beats direct', routed > direct, `${direct} vs ${routed} sats`);
 
+  // 3b. The frontend router (BFS over every pool) finds that path on its own, and its local
+  //     amounts match the on-chain quote exactly
+  const nPairs = await pub.readContract({ address: d.factory, abi: FACTORY_ABI, functionName: 'allPairsLength' });
+  const pools: PoolEdge[] = [];
+  for (let i = 0n; i < nPairs; i++) {
+    const address = await pub.readContract({ address: d.factory, abi: FACTORY_ABI, functionName: 'allPairs', args: [i] });
+    const [t0, t1, [x0, x1]] = await Promise.all([
+      pub.readContract({ address, abi: PAIR_ABI, functionName: 'token0' }),
+      pub.readContract({ address, abi: PAIR_ABI, functionName: 'token1' }),
+      pub.readContract({ address, abi: PAIR_ABI, functionName: 'getReserve' }),
+    ]);
+    pools.push({ address, token0: t0, token1: t1, reserve0: x0, reserve1: x1 });
+  }
+  const best = bestRoute(pools, USDC.address, WBTC.address, big);
+  const bestOnChain = best
+    ? await pub.readContract({ address: d.router, abi: ROUTER_ABI, functionName: 'getAmountsOut', args: [big, best.path as Address[]] })
+    : [];
+  check(
+    'routing picks USDC→WETH→WBTC, local == on-chain',
+    !!best && best.path.length === 3 && best.amounts.every((a, i) => a === bestOnChain[i]),
+    best ? `${best.path.length - 1} hops, ${best.amounts[best.amounts.length - 1]} sats` : 'no route',
+  );
+
   // 4. Add + remove liquidity with slippage minimums (as the UI sends them)
   // Re-read reserves: the swap above moved the ratio (~0.66%), which would exceed 0.5% slippage
   const [n0, n1] = await pub.readContract({ address: pairAddr, abi: PAIR_ABI, functionName: 'getReserve' });
@@ -113,6 +143,25 @@ async function main() {
     args: [USDC.address, WETH.address, lp, 1n, 1n, account.address, deadline()],
   });
   check('removeLiquidity burned all LP', (await bal(pairAddr)) === 0n);
+
+  // 4b. Remove with an EIP-2612 permit: no approve transaction, same typed data the UI signs
+  await send({
+    address: d.router, abi: ROUTER_ABI, functionName: 'addLiquidity',
+    args: [USDC.address, WETH.address, addA, (addA * nOut) / nIn, 1n, 1n, account.address, deadline()],
+  });
+  const lp2 = await bal(pairAddr);
+  const nonce = await pub.readContract({ address: pairAddr, abi: PAIR_ABI, functionName: 'nonces', args: [account.address] });
+  const permitDeadline = deadline();
+  const signature = await wallet.signTypedData(
+    lpPermitTypedData({ chainId: anvil.id, pair: pairAddr, owner: account.address, spender: d.router, value: lp2, nonce, deadline: permitDeadline }),
+  );
+  const { r, s, v, yParity } = parseSignature(signature);
+  await send({
+    address: d.router, abi: ROUTER_ABI, functionName: 'removeLiquidityWithPermit',
+    args: [USDC.address, WETH.address, lp2, 1n, 1n, account.address, permitDeadline, false, v !== undefined ? Number(v) : yParity + 27, r, s],
+  });
+  const allowanceAfter = await pub.readContract({ address: pairAddr, abi: erc20Abi, functionName: 'allowance', args: [account.address, d.router] });
+  check('removeLiquidityWithPermit without approve tx', (await bal(pairAddr)) === 0n && allowanceAfter === 0n);
 
   // 5. A swap with an impossible minimum reverts with a custom error the UI can decode
   try {

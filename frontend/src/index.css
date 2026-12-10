@@ -18,6 +18,7 @@
 
   --primary: #e2ff3b;     /* lime: primary actions */
   --pink: #ff90e8;        /* Swap accent */
+  --chart-trade: #c2188f; /* chart mark for a trade; ≥3:1 on surface (validated) */
   --cyan: #7df9ff;        /* Liquidity accent */
   --orange: #ffb347;      /* Pools accent */
   --violet: #c4b5fd;      /* Learn accent */
@@ -37,6 +38,7 @@
   --muted: #a8a39a;
   --line: #f2f0ea;
   --shadow: #e2ff3b;
+  --chart-trade: #e04cc0;
   --success: #4ade80;
   --warning: #fb923c;
   --danger: #f87171;

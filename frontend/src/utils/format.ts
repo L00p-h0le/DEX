@@ -61,3 +61,12 @@ export function sanitizeAmountInput(raw: string): string | null {
 export function shortAddress(address: string): string {
   return `${address.slice(0, 6)}…${address.slice(-4)}`;
 }
+
+/** Dollar-style display for numeraire values (display only). */
+export function formatUsd(n: number | undefined): string {
+  if (n === undefined || !Number.isFinite(n)) return '—';
+  const body = n >= 1e6
+    ? n.toLocaleString('en', { notation: 'compact', maximumFractionDigits: 2 })
+    : n.toLocaleString('en', { maximumFractionDigits: n < 10 ? 2 : 0 });
+  return '$' + body;
+}

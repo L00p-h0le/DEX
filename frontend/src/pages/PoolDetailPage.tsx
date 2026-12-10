@@ -1,0 +1,146 @@
+import { Link, useParams } from 'react-router';
+import { isAddress } from 'viem';
+import { useConnection } from 'wagmi';
+import { PageHeader } from '../components/layout/PageHeader';
+import { Card } from '../components/ui/Card';
+import { ButtonLink } from '../components/ui/ButtonLink';
+import { Badge, Row, Skeleton, Stat } from '../components/ui/misc';
+import { TokenLogo } from '../components/token/TokenLogo';
+import { TradeSimulator } from '../components/TradeSimulator';
+import { usePoolStats } from '../hooks/usePoolStats';
+import { useTokenList } from '../hooks/useTokenList';
+import { useDeployment } from '../hooks/useDeployment';
+import { formatBps } from '../utils/amm';
+import { formatAmount, formatUsd, shortAddress } from '../utils/format';
+
+const LP_DECIMALS = 18;
+
+export function PoolDetailPage() {
+  const { address: param } = useParams();
+  const { address: account } = useConnection();
+  const { deployment } = useDeployment();
+  const { rows, isLoading } = usePoolStats();
+  const { toParam } = useTokenList();
+
+  const row = param && isAddress(param) ? rows.find((r) => r.pool.address.toLowerCase() === param.toLowerCase()) : undefined;
+
+  if (isLoading) {
+    return (
+      <div className="flex flex-col gap-4">
+        <Skeleton className="h-14 w-72" />
+        <Skeleton className="h-80 w-full" />
+      </div>
+    );
+  }
+  if (!row) {
+    return (
+      <Card accent="orange" className="max-w-lg mx-auto text-center">
+        <p className="m-0 mb-4 font-bold">No pool found at {param && isAddress(param) ? shortAddress(param) : 'that address'} on this network.</p>
+        <ButtonLink to="/pools">All pools</ButtonLink>
+      </Card>
+    );
+  }
+
+  const { pool, token0, token1, amount0, amount1 } = row;
+  const a = toParam(token0.address);
+  const b = toParam(token1.address);
+  const price01 = amount1 / amount0;
+  const explorer = deployment?.explorer;
+
+  return (
+    <div>
+      <nav aria-label="Breadcrumb" className="mb-3 text-sm font-bold">
+        <Link to="/pools" className="text-muted hover:text-ink">
+          ← All pools
+        </Link>
+      </nav>
+
+      <PageHeader
+        eyebrow="Pool"
+        title={`${token0.symbol}/${token1.symbol}`}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2 font-mono text-sm">
+            <span className="flex -space-x-2">
+              <TokenLogo symbol={token0.symbol} address={token0.address} />
+              <TokenLogo symbol={token1.symbol} address={token1.address} />
+            </span>
+            {explorer ? (
+              <a href={`${explorer}/address/${pool.address}`} target="_blank" rel="noreferrer" className="underline">
+                {shortAddress(pool.address)} ↗
+              </a>
+            ) : (
+              <span title={pool.address}>{shortAddress(pool.address)}</span>
+            )}
+            <Badge>0.3% fee</Badge>
+          </span>
+        }
+        actions={
+          <>
+            <ButtonLink to={`/swap?in=${a}&out=${b}`} variant="outline">
+              Swap
+            </ButtonLink>
+            <ButtonLink to={`/liquidity?a=${a}&b=${b}`} variant="primary">
+              Add liquidity
+            </ButtonLink>
+          </>
+        }
+      />
+
+      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4 mb-6">
+        <Stat label="TVL" value={formatUsd(row.tvl)} />
+        <Stat label={`${token0.symbol} pooled`} value={amount0.toLocaleString('en', { maximumSignificantDigits: 6 })} />
+        <Stat label={`${token1.symbol} pooled`} value={amount1.toLocaleString('en', { maximumSignificantDigits: 6 })} />
+        <Stat label="Price" value={`${price01.toPrecision(5)}`} hint={`${token1.symbol} per ${token0.symbol}`} />
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] items-start">
+        <Card accent="orange" elevation="lifted">
+          <h2 className="m-0 mb-1 text-xl uppercase">The curve</h2>
+          <p className="m-0 mb-4 text-sm text-muted">
+            Every trade moves the pool along x·y = k. Drag the trade size to see how the price you get drifts from the spot price.
+          </p>
+          <TradeSimulator reserve0={amount0} reserve1={amount1} symbol0={token0.symbol} symbol1={token1.symbol} />
+        </Card>
+
+        <Card elevation="raised" className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg uppercase">Your position</h2>
+          {!account ? (
+            <p className="m-0 text-sm">Connect a wallet to see your position.</p>
+          ) : pool.lpBalance === 0n ? (
+            <>
+              <p className="m-0 text-sm">You have no liquidity in this pool.</p>
+              <ButtonLink to={`/liquidity?a=${a}&b=${b}`} variant="primary" fullWidth>
+                Provide liquidity
+              </ButtonLink>
+            </>
+          ) : (
+            <>
+              <dl className="m-0">
+                <Row label="Value">{formatUsd(row.positionValue)}</Row>
+                <Row label="Pool share">{formatBps(row.shareBps)}</Row>
+                <Row label={token0.symbol}>{formatAmount(row.owned0, token0.decimals)}</Row>
+                <Row label={token1.symbol}>{formatAmount(row.owned1, token1.decimals)}</Row>
+                <Row label="LP tokens">{formatAmount(pool.lpBalance, LP_DECIMALS, 6)}</Row>
+              </dl>
+              <div className="grid grid-cols-2 gap-2">
+                <ButtonLink to={`/liquidity?a=${a}&b=${b}`} size="sm" variant="primary">
+                  Add
+                </ButtonLink>
+                <ButtonLink to={`/liquidity?a=${a}&b=${b}&tab=remove`} size="sm" variant="outline">
+                  Remove
+                </ButtonLink>
+              </div>
+            </>
+          )}
+          <hr className="w-full border-0 border-t-2 border-line/20 my-1" />
+          <dl className="m-0">
+            <Row label="LP supply">{formatAmount(pool.totalSupply, LP_DECIMALS, 6)}</Row>
+            <Row label="token0">{token0.symbol}</Row>
+            <Row label="token1">{token1.symbol}</Row>
+          </dl>
+          <p className="m-0 text-xs text-muted">Volume, fees and price history arrive with the indexer.</p>
+        </Card>
+      </div>
+    </div>
+  );
+}

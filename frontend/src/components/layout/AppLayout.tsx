@@ -10,11 +10,16 @@ import { cx } from '../../utils/cx';
 
 const NAV = [
   { to: '/swap', label: 'Swap' },
-  { to: '/liquidity', label: 'Liquidity' },
+  { to: '/pools', label: 'Pools' },
+  { to: '/positions', label: 'Positions' },
+  { to: '/learn-amm', label: 'Learn' },
   { to: '/faucet', label: 'Faucet' },
 ] as const;
 
 function NavItems({ className }: { className?: string }) {
+  const { pathname } = useLocation();
+  // the add/remove liquidity screen is reached from Pools and Positions, so it lives under Pools
+  const isLiquidity = pathname.startsWith('/liquidity');
   return (
     <nav aria-label="Main" className={className}>
       {NAV.map((item) => (
@@ -24,7 +29,7 @@ function NavItems({ className }: { className?: string }) {
           className={({ isActive }) =>
             cx(
               'px-3 py-1.5 font-display font-bold uppercase text-sm border-2 transition-colors whitespace-nowrap',
-              isActive ? 'bg-ink text-bg border-line' : 'border-transparent hover:border-line',
+              isActive || (isLiquidity && item.to === '/pools') ? 'bg-ink text-bg border-line' : 'border-transparent hover:border-line',
             )
           }
         >

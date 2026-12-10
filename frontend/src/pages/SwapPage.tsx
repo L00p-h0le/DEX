@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatUnits, type Address } from 'viem';
 import { useConnection } from 'wagmi';
@@ -10,18 +10,22 @@ import { PageHeader } from '../components/layout/PageHeader';
 import { TokenAmountInput } from '../components/token/TokenAmountInput';
 import { SettingsPopover } from '../components/SettingsPopover';
 import { SwapDetails } from '../components/SwapDetails';
+import { RouteCurve } from '../components/RouteCurve';
 import { WalletButton } from '../components/wallet/WalletButton';
 import { ROUTER_ABI } from '../constants/abi';
 import { useDeployment } from '../hooks/useDeployment';
 import { useToken } from '../hooks/useToken';
 import { useTokenList } from '../hooks/useTokenList';
-import { usePair } from '../hooks/usePair';
+import { usePools } from '../hooks/usePools';
+import { useTokenMap } from '../hooks/useTokenMap';
 import { useAmountsOut } from '../hooks/useRouter';
 import { useAllowance, useApprove, useTokenBalance } from '../hooks/useERC20';
 import { useTx } from '../hooks/useTx';
 import { useDebounced } from '../hooks/useDebounced';
 import { deadlineFromNow, useSettings } from '../hooks/useSettings';
-import { applySlippage, priceImpactBps } from '../utils/amm';
+import { applySlippage } from '../utils/amm';
+import { bestRoute, findPaths, routeImpactBps, routeMidPrice } from '../utils/routing';
+import type { Token } from '../config/deployments';
 import { parseAmount, trimDecimals } from '../utils/format';
 
 export function SwapPage() {
@@ -46,6 +50,7 @@ export function SwapPage() {
   const [amountIn, setAmountIn] = useState('');
   const [flips, setFlips] = useState(0);
   const [approvedToken, setApprovedToken] = useState<string>();
+  const [showCurve, setShowCurve] = useState(false);
 
   const { token: inToken } = useToken(tokenInAddr);
   const { token: outToken } = useToken(tokenOutAddr);
@@ -55,11 +60,23 @@ export function SwapPage() {
   const isTyping = debouncedAmountIn !== amountIn;
   const parsedIn = inToken ? parseAmount(debouncedAmountIn, inToken.decimals) : undefined;
 
-  const path = inToken && outToken && inToken.address !== outToken.address ? [inToken.address, outToken.address] : undefined;
+  // Routing: every path through the pool graph (≤3 hops), best output wins. Picked locally from
+  // live reserves, then the exact output is confirmed on-chain with router.getAmountsOut(path).
+  const { pools, isLoading: poolsLoading } = usePools();
+  const tokenMap = useTokenMap(useMemo(() => pools.flatMap((p) => [p.token0, p.token1]), [pools]));
+  const candidates = useMemo(
+    () => (inToken && outToken ? findPaths(pools, inToken.address, outToken.address) : []),
+    [pools, inToken, outToken],
+  );
+  const route = useMemo(
+    () => (inToken && outToken && parsedIn ? bestRoute(pools, inToken.address, outToken.address, parsedIn) : undefined),
+    [pools, inToken, outToken, parsedIn],
+  );
+  const noRoute = !!inToken && !!outToken && !poolsLoading && pools.length > 0 && candidates.length === 0;
+  const path = route?.path as Address[] | undefined;
   const { data: amounts, isError: quoteFailed, isFetching: isQuoting } = useAmountsOut(parsedIn, path);
   const amountOut = amounts?.[amounts.length - 1];
-
-  const pair = usePair(inToken?.address, outToken?.address);
+  const routeTokens = (route?.path.map((a) => tokenMap.get(a)) ?? []).filter((t): t is Token => !!t);
   const { data: balanceIn } = useTokenBalance(inToken?.address, account);
   const { data: balanceOut } = useTokenBalance(outToken?.address, account);
   const { data: allowance } = useAllowance(inToken?.address, account, deployment?.router);
@@ -67,12 +84,9 @@ export function SwapPage() {
   const { approve, isBusy: isApproving } = useApprove();
   const swapTx = useTx();
 
-  const impactBps = parsedIn && pair.reserveA ? priceImpactBps(parsedIn, pair.reserveA) : undefined;
+  const impactBps = route ? routeImpactBps(route) : undefined;
   const minOut = amountOut !== undefined ? applySlippage(amountOut, slippageBps) : undefined;
-  const midPrice =
-    inToken && outToken && pair.reserveA && pair.reserveB
-      ? Number(formatUnits(pair.reserveB, outToken.decimals)) / Number(formatUnits(pair.reserveA, inToken.decimals))
-      : undefined;
+  const midPrice = route ? routeMidPrice(route, tokenMap.decimalsOf) : undefined;
 
   const selectIn = (addr: Address) => (addr === tokenOutAddr ? setPair(addr, tokenInAddr) : setPair(addr, tokenOutAddr));
   const selectOut = (addr: Address) => (addr === tokenInAddr ? setPair(tokenOutAddr, addr) : setPair(tokenInAddr, addr));
@@ -125,7 +139,7 @@ export function SwapPage() {
     );
     if (isWrongNetwork || !deployment) return disabled('Unsupported network');
     if (!inToken || !outToken) return disabled('Select a token');
-    if (pair.notCreated) return disabled('No pool for this pair yet');
+    if (noRoute) return disabled('No route between these tokens');
     if (!amountIn || parsedIn === 0n) return disabled('Enter an amount');
     if (isTyping || (isQuoting && !amounts)) return disabled('Fetching best price…');
     if (quoteFailed || amountOut === undefined || amountOut === 0n) return disabled('Insufficient liquidity');
@@ -201,9 +215,27 @@ export function SwapPage() {
               minOut={minOut}
               midPrice={midPrice}
               impactBps={impactBps}
-              route={[inToken, outToken]}
+              route={routeTokens.length === route?.path.length ? routeTokens : [inToken, outToken]}
+              routesCompared={candidates.length}
               slippageBps={slippageBps}
             />
+            {route && routeTokens.length === route.path.length && (
+              <div className="mt-2">
+                <button
+                  type="button"
+                  aria-expanded={showCurve}
+                  onClick={() => setShowCurve((v) => !v)}
+                  className="text-xs font-bold uppercase underline"
+                >
+                  {showCurve ? 'Hide' : 'Show'} trade on the curve
+                </button>
+                {showCurve && (
+                  <div className="mt-3 neo-border bg-surface p-3">
+                    <RouteCurve route={route} tokens={routeTokens} />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

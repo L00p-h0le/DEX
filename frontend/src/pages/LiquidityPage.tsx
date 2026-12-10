@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { formatUnits, type Address } from 'viem';
-import { useConnection } from 'wagmi';
+import { formatUnits, parseSignature, type Address, type Hex } from 'viem';
+import { useConnection, useReadContract, useSignTypedData } from 'wagmi';
+import { toast } from 'react-hot-toast';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge, Row, SegmentedControl, Skeleton, Stepper, type Step } from '../components/ui/misc';
@@ -11,7 +12,7 @@ import { TokenPicker } from '../components/token/TokenPicker';
 import { TokenLogo } from '../components/token/TokenLogo';
 import { SettingsPopover } from '../components/SettingsPopover';
 import { WalletButton } from '../components/wallet/WalletButton';
-import { ROUTER_ABI } from '../constants/abi';
+import { PAIR_ABI, ROUTER_ABI } from '../constants/abi';
 import type { Token } from '../config/deployments';
 import { useDeployment } from '../hooks/useDeployment';
 import { useToken } from '../hooks/useToken';
@@ -22,6 +23,8 @@ import { useTx } from '../hooks/useTx';
 import { deadlineFromNow, useSettings } from '../hooks/useSettings';
 import { applySlippage, estimateLiquidityMinted, formatBps, poolShareBps, quote } from '../utils/amm';
 import { formatAmount, parseAmount, sanitizeAmountInput, trimDecimals } from '../utils/format';
+import { getErrorMessage } from '../utils/errors';
+import { lpPermitTypedData } from '../utils/permit';
 
 const LP_DECIMALS = 18;
 type Tab = 'add' | 'remove';
@@ -332,15 +335,35 @@ function AddLiquidity({
 
 // ------------------------------------------------------------------ remove
 
+/** EIP-2612 permit signature over the LP token, bound to the amount and deadline it was signed for. */
+interface Permit {
+  liquidity: bigint;
+  deadline: bigint;
+  v: number;
+  r: Hex;
+  s: Hex;
+}
+
 function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; pair: PairState; lpBalance?: bigint }) {
   const { address: account } = useConnection();
-  const { deployment, isWrongNetwork } = useDeployment();
+  const { chainId, deployment, isWrongNetwork } = useDeployment();
   const { slippageBps, deadlineMinutes } = useSettings();
   const [liquidity, setLiquidity] = useState('');
+  const [permit, setPermit] = useState<Permit>();
+  const [useApproveFlow, setUseApproveFlow] = useState(false);
+  const [signing, setSigning] = useState(false);
 
   const { data: lpAllowance } = useAllowance(pair.pairAddress, account, deployment?.router);
   const { approve, isBusy: isApproving } = useApprove();
   const removeTx = useTx();
+  const { mutateAsync: signTypedData } = useSignTypedData();
+  const { data: nonce } = useReadContract({
+    address: pair.pairAddress,
+    abi: PAIR_ABI,
+    functionName: 'nonces',
+    args: account ? [account] : undefined,
+    query: { enabled: !!pair.pairAddress && !!account },
+  });
 
   const parsed = parseAmount(liquidity, LP_DECIMALS);
   const canEstimate = !!parsed && !!pair.totalSupply && pair.reserveA !== undefined && pair.reserveB !== undefined;
@@ -353,20 +376,57 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
     setLiquidity(formatUnits((lpBalance * BigInt(p)) / 100n, LP_DECIMALS));
   };
 
-  const handleRemove = async () => {
-    if (!deployment || !account || !tA || !tB || !parsed) return;
-    const receipt = await removeTx.run(`Remove ${tA.symbol}/${tB.symbol} liquidity`, () =>
-      removeTx.writeContractAsync({
-        address: deployment.router,
-        abi: ROUTER_ABI,
-        functionName: 'removeLiquidity',
-        args: [tA.address, tB.address, parsed, applySlippage(estA, slippageBps), applySlippage(estB, slippageBps), account, deadlineFromNow(deadlineMinutes)],
-      }),
-    );
-    if (receipt) setLiquidity('');
+  const needsApproval = lpAllowance !== undefined && !!parsed && lpAllowance < parsed;
+  // a signature only counts for the exact amount it was signed for (expiry is checked on submit)
+  const validPermit = permit && parsed === permit.liquidity ? permit : undefined;
+
+  const handleSign = async () => {
+    if (!account || !pair.pairAddress || !deployment || nonce === undefined || !parsed) return;
+    setSigning(true);
+    try {
+      const deadline = deadlineFromNow(deadlineMinutes);
+      const signature = await signTypedData(
+        lpPermitTypedData({ chainId, pair: pair.pairAddress, owner: account, spender: deployment.router, value: parsed, nonce, deadline }),
+      );
+      const { r, s: sigS, v, yParity } = parseSignature(signature);
+      setPermit({ liquidity: parsed, deadline, r, s: sigS, v: v !== undefined ? Number(v) : yParity + 27 });
+    } catch (err) {
+      toast.error(getErrorMessage(err));
+    } finally {
+      setSigning(false);
+    }
   };
 
-  const needsApproval = lpAllowance !== undefined && !!parsed && lpAllowance < parsed;
+  const handleRemove = async () => {
+    if (!deployment || !account || !tA || !tB || !parsed) return;
+    const minA = applySlippage(estA, slippageBps);
+    const minB = applySlippage(estB, slippageBps);
+    const label = `Remove ${tA.symbol}/${tB.symbol} liquidity`;
+    if (needsApproval && validPermit && validPermit.deadline <= BigInt(Math.floor(Date.now() / 1000))) {
+      setPermit(undefined);
+      toast.error('Your signature expired. Sign again.');
+      return;
+    }
+    const receipt = await removeTx.run(label, () =>
+      needsApproval && validPermit
+        ? removeTx.writeContractAsync({
+            address: deployment.router,
+            abi: ROUTER_ABI,
+            functionName: 'removeLiquidityWithPermit',
+            args: [tA.address, tB.address, parsed, minA, minB, account, validPermit.deadline, false, validPermit.v, validPermit.r, validPermit.s],
+          })
+        : removeTx.writeContractAsync({
+            address: deployment.router,
+            abi: ROUTER_ABI,
+            functionName: 'removeLiquidity',
+            args: [tA.address, tB.address, parsed, minA, minB, account, deadlineFromNow(deadlineMinutes)],
+          }),
+    );
+    if (receipt) {
+      setLiquidity('');
+      setPermit(undefined);
+    }
+  };
 
   const action = (() => {
     if (!account) return <WalletButton fullWidth size="lg" />;
@@ -381,10 +441,16 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
     if (!lpBalance) return disabled('No liquidity in this pool');
     if (!parsed) return disabled('Enter an amount');
     if (parsed > lpBalance) return disabled('Insufficient LP balance');
-    if (needsApproval && pair.pairAddress)
+    if (needsApproval && pair.pairAddress && useApproveFlow)
       return (
         <Button fullWidth size="lg" loading={isApproving} onClick={() => approve(pair.pairAddress!, deployment.router, parsed, 'LP token')}>
           Approve LP token
+        </Button>
+      );
+    if (needsApproval && !validPermit)
+      return (
+        <Button fullWidth size="lg" loading={signing} disabled={nonce === undefined} onClick={handleSign}>
+          Sign to remove (no gas)
         </Button>
       );
     return (
@@ -462,12 +528,33 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
         {needsApproval && tA && tB && (
           <Stepper
             steps={[
-              { label: 'Approve LP', state: 'active' },
-              { label: 'Remove', state: 'todo' },
+              useApproveFlow
+                ? { label: 'Approve LP', state: 'active' }
+                : { label: 'Sign permit', state: validPermit ? 'done' : 'active' },
+              { label: 'Remove', state: useApproveFlow || !validPermit ? 'todo' : 'active' },
             ]}
           />
         )}
         {action}
+        {needsApproval && account && (
+          <p className="m-0 mt-3 text-xs text-muted">
+            {useApproveFlow ? (
+              <>
+                Using an on-chain approval.{' '}
+                <button type="button" className="underline font-bold text-ink" onClick={() => setUseApproveFlow(false)}>
+                  Sign a permit instead
+                </button>
+              </>
+            ) : (
+              <>
+                A permit is an off-chain EIP-2612 signature, so removal takes one transaction instead of two. Wallet can&apos;t sign it?{' '}
+                <button type="button" className="underline font-bold text-ink" onClick={() => setUseApproveFlow(true)}>
+                  Approve on-chain
+                </button>
+              </>
+            )}
+          </p>
+        )}
       </div>
     </div>
   );

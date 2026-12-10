@@ -118,3 +118,18 @@ export function Stepper({ steps }: { steps: Step[] }) {
     </ol>
   );
 }
+
+/** Headline number tile. Pass value undefined while loading. */
+export function Stat({ label, value, hint }: { label: string; value?: string; hint?: string }) {
+  return (
+    <div className="neo-border bg-surface shadow-neo-sm px-4 py-3">
+      <p className="m-0 text-xs font-bold uppercase text-muted">{label}</p>
+      {value === undefined ? (
+        <Skeleton className="h-8 w-24 mt-1" />
+      ) : (
+        <p className="m-0 mt-1 font-display font-black text-2xl tabular">{value}</p>
+      )}
+      {hint && <p className="m-0 text-xs text-muted">{hint}</p>}
+    </div>
+  );
+}
