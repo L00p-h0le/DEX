@@ -6,6 +6,7 @@ import {IDexPair} from '../Core/interfaces/IDexPair.sol';
 import {DexLibrary} from './libraries/DexLibrary.sol';
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 
 /// @title DexRouter
 /// @notice Router for interacting with the DEX, handling liquidity management and token swaps
@@ -20,6 +21,7 @@ contract DexRouter {
     error Insufficient_BAmount();
     error Insufficient_OutputAmount();
     error Excessive_InputAmount();
+    error Permit_Failed();
 
     /// @notice Modifier to ensure the transaction is executed before the deadline
     /// @param deadline The timestamp after which the transaction will revert
@@ -134,6 +136,38 @@ contract DexRouter {
         (amountA, amountB) = tokenA == token0 ? (amount0, amount1) : (amount1, amount0);
         if(amountA < amountAMin) revert Insufficient_AAmount();
         if(amountB < amountBMin) revert Insufficient_BAmount();
+    }
+
+    /// @notice Removes liquidity using an EIP-2612 signature instead of a separate approve transaction
+    /// @dev The LP token (DexPair, a Solady ERC20) implements `permit`. If the permit call fails because
+    ///      someone front-ran it with the same signature (it is public in the mempool), the call still
+    ///      succeeds as long as the allowance it granted is in place. This avoids a cheap griefing vector.
+    /// @param approveMax If true, the signature approves type(uint256).max instead of exactly `liquidity`
+    /// @param v Signature v
+    /// @param r Signature r
+    /// @param s Signature s
+    /// @return amountA The actual amount of tokenA returned
+    /// @return amountB The actual amount of tokenB returned
+    function removeLiquidityWithPermit(
+        address tokenA,
+        address tokenB,
+        uint liquidity,
+        uint amountAMin,
+        uint amountBMin,
+        address to,
+        uint deadline,
+        bool approveMax,
+        uint8 v,
+        bytes32 r,
+        bytes32 s
+    ) external virtual returns (uint amountA, uint amountB) {
+        address pair = DexLibrary.pairFor(factory, tokenA, tokenB);
+        uint value = approveMax ? type(uint).max : liquidity;
+        try IERC20Permit(pair).permit(msg.sender, address(this), value, deadline, v, r, s) {}
+        catch {
+            if (IERC20(pair).allowance(msg.sender, address(this)) < liquidity) revert Permit_Failed();
+        }
+        (amountA, amountB) = removeLiquidity(tokenA, tokenB, liquidity, amountAMin, amountBMin, to, deadline);
     }
  
 

@@ -24,7 +24,7 @@ DEX/
 │   ├── src/
 │   │   ├── Core/       # DexFactory, DexPair
 │   │   └── Periphery/  # DexRouter, DexOracle, DexLibrary
-│   └── test/           # 77 tests — unit, fuzz, invariant
+│   └── test/           # 83 tests — unit, fuzz, invariant
 └── frontend/           # React + Wagmi swap UI
 ```
 
@@ -54,7 +54,7 @@ npm run dev
 
 ## Test Results
 
-**77 tests, 0 failures**
+**83 tests, 0 failures**
 - Ran 11 tests for DexFactory      — 11 passed
 - Ran 16 tests for DexPair         — 16 passed (includes 2 fuzz tests)
 - Ran 7  tests for skim / sync     — 7  passed (includes donation-overflow griefing regression + fuzz)
@@ -105,7 +105,7 @@ The economic model — constant product formula, 0.3% fee, LP token share math, 
 | DexRouter | ✅ Complete |
 | DexOracle | ✅ Complete |
 | DexLibrary | ✅ Complete |
-| Unit + Fuzz + Invariant Tests | ✅ 77/77 passing |
+| Unit + Fuzz + Invariant Tests | ✅ 83/83 passing |
 | NatSpec Documentation | ✅ Complete |
 | Frontend — Swap UI | ✅ Complete |
 | Frontend — Liquidity UI | ✅ Complete |
