@@ -1,0 +1,26 @@
+{
+  "name": "unidex-indexer",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "ponder dev",
+    "start": "ponder start",
+    "serve": "ponder serve",
+    "db": "ponder db",
+    "codegen": "ponder codegen",
+    "sync-abis": "node scripts/sync-abis.mjs",
+    "typecheck": "tsc"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "hono": "^4.13.24",
+    "ponder": "^0.18.10",
+    "viem": "^2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "~5.9"
+  }
+}
