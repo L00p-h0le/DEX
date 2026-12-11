@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Card } from '../components/ui/Card';
@@ -8,11 +9,33 @@ import { usePoolStats, type PoolRow } from '../hooks/usePoolStats';
 import { useTokenList } from '../hooks/useTokenList';
 import { formatBps } from '../utils/amm';
 import { formatUsd } from '../utils/format';
+import { toFloat } from '../utils/routing';
+import { indexerEnabled, useCandles, useChainNow } from '../hooks/useIndexer';
+
+/** 24h traded value per pool (numeraire units) from the indexer's hourly candles. */
+function useVolume24h(rows: PoolRow[]) {
+  const now = useChainNow();
+  const since = now !== undefined ? Math.floor((now - 86_400) / 3600) * 3600 : undefined;
+  const { data } = useCandles(useMemo(() => rows.map((r) => r.pool.address), [rows]), since);
+  return useMemo(() => {
+    if (!data) return undefined;
+    const out = new Map<string, number>();
+    for (const r of rows) {
+      const v0 = data
+        .filter((c) => c.pair === r.pool.address.toLowerCase())
+        .reduce((s, c) => s + toFloat(BigInt(c.volume0), r.token0.decimals), 0);
+      out.set(r.pool.address, r.price0 !== undefined ? v0 * r.price0 : NaN);
+    }
+    return out;
+  }, [data, rows]);
+}
 
 const amt = (n: number) => n.toLocaleString('en', { maximumSignificantDigits: 6 });
 
 export function PoolsPage() {
   const { rows, numeraire, isLoading, isEmpty } = usePoolStats();
+  const volumes = useVolume24h(rows);
+  const totalVolume = volumes ? [...volumes.values()].reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0) : undefined;
   const sorted = [...rows].sort((a, b) => (b.tvl ?? 0) - (a.tvl ?? 0));
   const totalTvl = rows.reduce((s, r) => s + (r.tvl ?? 0), 0);
 
@@ -32,7 +55,11 @@ export function PoolsPage() {
       <div className="grid gap-4 sm:grid-cols-3 mb-6">
         <Stat label="Pools" value={isLoading ? undefined : String(rows.length)} />
         <Stat label={`Total value locked${numeraire ? '' : ' (unpriced)'}`} value={isLoading ? undefined : formatUsd(totalTvl)} />
-        <Stat label="Swap fee" value="0.30%" hint="Paid to LPs on every trade" />
+        {indexerEnabled ? (
+          <Stat label="Volume (24h)" value={isLoading || !volumes ? undefined : formatUsd(totalVolume)} hint="0.30% of it is paid to LPs" />
+        ) : (
+          <Stat label="Swap fee" value="0.30%" hint="Paid to LPs on every trade" />
+        )}
       </div>
 
       <Card accent="orange" elevation="lifted" padded={false} className="overflow-hidden">
@@ -58,13 +85,19 @@ export function PoolsPage() {
                   <th scope="col" className="px-4 sm:px-6 py-3">Pool</th>
                   <th scope="col" className="px-4 py-3 text-right hidden sm:table-cell">Reserves</th>
                   <th scope="col" className="px-4 py-3 text-right">TVL</th>
+                  {indexerEnabled && <th scope="col" className="px-4 py-3 text-right hidden lg:table-cell">Volume 24h</th>}
+                  {indexerEnabled && (
+                    <th scope="col" className="px-4 py-3 text-right hidden lg:table-cell" title="24h fees annualised over TVL">
+                      Fee APR
+                    </th>
+                  )}
                   <th scope="col" className="px-4 py-3 text-right hidden md:table-cell">Your share</th>
                   <th scope="col" className="px-4 sm:px-6 py-3 hidden sm:table-cell"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {sorted.map((row) => (
-                  <PoolTableRow key={row.pool.address} row={row} />
+                  <PoolTableRow key={row.pool.address} row={row} volume24h={volumes?.get(row.pool.address)} />
                 ))}
               </tbody>
             </table>
@@ -80,7 +113,8 @@ export function PoolsPage() {
   );
 }
 
-function PoolTableRow({ row }: { row: PoolRow }) {
+function PoolTableRow({ row, volume24h }: { row: PoolRow; volume24h?: number }) {
+  const apr = volume24h !== undefined && row.tvl ? (volume24h * 0.003 * 365) / row.tvl : undefined;
   const navigate = useNavigate();
   const { toParam } = useTokenList();
   const { pool, token0, token1 } = row;
@@ -111,6 +145,12 @@ function PoolTableRow({ row }: { row: PoolRow }) {
         {amt(row.amount1)} {token1.symbol}
       </td>
       <td className="px-4 py-3 text-right font-mono tabular font-bold">{formatUsd(row.tvl)}</td>
+      {indexerEnabled && <td className="px-4 py-3 text-right font-mono tabular hidden lg:table-cell">{formatUsd(volume24h)}</td>}
+      {indexerEnabled && (
+        <td className="px-4 py-3 text-right font-mono tabular hidden lg:table-cell">
+          {apr !== undefined && Number.isFinite(apr) ? `${(apr * 100).toFixed(1)}%` : '—'}
+        </td>
+      )}
       <td className="px-4 py-3 text-right font-mono tabular hidden md:table-cell">
         {row.pool.lpBalance > 0n ? formatBps(row.shareBps) : '—'}
       </td>

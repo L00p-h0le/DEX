@@ -1,106 +1,90 @@
-# UNIDEX Frontend
+# UNIDEX frontend
 
-The frontend user interface for **UNIDEX**, a Decentralized Exchange (DEX). It provides a seamless, modern, neo-brutalist web interface for users to interact with the underlying DEX smart contracts on local testnets (Anvil) and public testnets (Sepolia).
+React app for trading and providing liquidity on UNIDEX, on local Anvil and on Sepolia.
 
-## Overview
+## Features
 
-UNIDEX Frontend is a highly optimized React-based application that allows users to connect their Web3 wallets and perform decentralized finance operations. It integrates directly with the `DexRouter`, `DexFactory`, and `DexPair` contracts deployed on the blockchain.
+- **Swap** with automatic routing: a BFS over the pool graph finds every path of up to 3 hops,
+  quotes each locally from live reserves, and picks the best output. `router.getAmountsOut` then
+  confirms the winner on-chain before the user signs. The details panel shows the minimum
+  received, compounded price impact, LP fee, and the route ("best of N routes").
+- **Liquidity**: add with slippage-protected minimums; remove by signing an EIP-2612 permit
+  (one transaction, no approval) or with a classic approve.
+- **Pools / pool detail / positions**: reserves, TVL in USDC, your share, and with the indexer,
+  24h volume, fee APR, price and volume charts, recent trades, and the TWAP oracle panel.
+- **Learn**: an interactive x·y=k curve showing how a trade moves the price.
+- **Faucet**: rate-limited test tokens.
+- **Transaction modal**: wallet → pending → confirmed / failed, with custom-error reverts decoded
+  into plain English (`utils/errors.ts`).
 
-### Key Features
-- **Token Swapping**: Swap between any two ERC20 tokens (e.g., USDC, WBTC) with user-defined slippage tolerance and transaction deadlines. Calculates estimated outputs dynamically.
-- **Liquidity Provision**: Add liquidity to existing pools or create new trading pairs. Automatically calculates pool shares and required token ratios based on current reserves.
-- **Liquidity Removal**: Withdraw liquidity from pools by burning LP tokens to receive the underlying assets back, complete with real-time reserve estimations.
-- **Testnet Faucet**: Built-in functionality for minting test ETH and mock ERC20 tokens directly from the UI for testing purposes.
-- **Wallet Integration**: Connect and disconnect various Ethereum wallets seamlessly via Wagmi and Viem.
-- **Neo-Brutalist Design**: A bold, high-contrast user interface with distinctive borders, solid colors (featuring the signature UNIDEX neon pink and yellow), and a clean grid background.
+## Stack
 
-## Tech Stack
+React 19, Vite 8, TypeScript (strict), wagmi 3 + viem, TanStack Query, Tailwind CSS 4,
+react-router, motion, Reown AppKit (optional: injected wallets work without it).
+Tests: Vitest and Playwright.
 
-- **Framework**: React 19 + Vite for rapid development and HMR.
-- **Styling**: Tailwind CSS v4 for utility-first styling and custom thematic design.
-- **Web3 Integration**: 
-  - [Wagmi v2](https://wagmi.sh/): React Hooks for Ethereum (connecting wallets, reading/writing contracts).
-  - [Viem](https://viem.sh/): A lightweight, fast TypeScript interface for Ethereum (used for ABIs, addresses, formatting, and low-level interactions).
-- **Language**: TypeScript (Strict mode enabled) for type-safe smart contract interactions.
-- **State Management & Notifications**: React Query (under the hood of Wagmi) and `react-hot-toast` for transaction feedback.
-
-## Project Structure
+## Structure
 
 ```text
-frontend/
-├── src/
-│   ├── components/       # Reusable UI components
-│   │   ├── AddressInput.tsx  # Input field for token addresses
-│   │   ├── Navbar.tsx        # Top navigation & Wallet connect button
-│   │   └── TokenInput.tsx    # Token amount input with balance fetching
-│   ├── constants/        # Contract addresses, ABIs, and configuration
-│   │   ├── abi.ts            # Exported ABIs for Factory, Router, Pair, ERC20
-│   │   └── constants.ts      # Multi-chain addresses (Anvil 31337, Sepolia 11155111)
-│   ├── hooks/            # Custom Wagmi hooks for smart contract interactions
-│   │   ├── useDexFactory.ts
-│   │   ├── useDexRouter.ts
-│   │   └── useERC20.ts
-│   ├── utils/            # Helper functions
-│   │   └── format.ts         # Formatting balances, truncating hashes/addresses
-│   ├── views/            # Main application views
-│   │   ├── FaucetView.tsx    # Minting test tokens
-│   │   ├── LiquidityView.tsx # Add/Remove Liquidity logic
-│   │   └── SwapView.tsx      # Token swapping logic
-│   ├── App.tsx           # Application root and routing layout
-│   ├── main.tsx          # React entry point and providers setup
-│   ├── index.css         # Global styles and Tailwind imports
-│   └── wagmi.ts          # Wagmi client configuration (chains & transports)
-├── package.json
-└── vite.config.ts
+src/
+  config/       deployments.ts (addresses per chain), wallet.ts (wagmi config, AppKit, E2E mock)
+  constants/    abi.ts (generated from contracts/out by scripts/sync-abis.mjs)
+  hooks/        chain reads (usePools, usePair, useToken, useRouter, …), useTx, useIndexer
+  utils/        pure, unit-tested logic: amm, routing, format, twap, permit, errors
+  components/   ui primitives, token picker, charts, market panels, tx modal
+  pages/        Swap, Pools, PoolDetail, Positions, Liquidity, LearnAmm, Faucet
+scripts/        sync-abis, smoke-anvil (Node checks against Anvil), simulate-activity
+e2e/            Playwright specs
 ```
 
-## Smart Contract Integration Architecture
+## Design decisions
 
-The frontend uses a custom hook architecture built on top of Wagmi to interact with the blockchain cleanly:
+- **Chain for exact values, indexer for history.** Quotes, balances and allowances are read from
+  the chain and refreshed on new blocks. Charts, volume and trade history come from the Ponder
+  indexer (`VITE_INDEXER_URL`); without it those panels are hidden and everything else works.
+- **Pure logic is separate from React.** AMM math mirrors `DexLibrary` in bigint, routing is
+  pure functions, and both are unit-tested and also checked against on-chain results by the
+  smoke test.
+- **One transaction pipeline.** Every write goes through `useTx`. It adds a 20% gas margin (an
+  estimate made in the same block as the pair's last update misses the TWAP accumulator writes),
+  waits for the receipt, decodes reverts, and invalidates queries.
+- **Chain time, not wall time.** Deadlines and cooldowns use the later of `Date.now()` and the
+  latest block timestamp, so a chain clock ahead of the user's (Anvil time travel) doesn't
+  reject every transaction as `Expired`.
+- **Charts follow one palette** validated for contrast in light and dark mode. The light-mode
+  orange is below 3:1, so the TWAP series also uses a dashed line and direct labels.
 
-- **`useDexRouter.ts`**: Handles routing operations like `swapExactTokensForTokens`, `addLiquidity`, and `removeLiquidity`. It also fetches expected output amounts (`getAmountsOut`) for quoting prices to the user in real-time as they type.
-- **`useDexFactory.ts`**: Interacts with the Factory contract to fetch pair addresses (`getPair`) dynamically when users select two tokens.
-- **`useERC20.ts`**: Provides token approvals (`approve`) and balance fetching (`balanceOf`) for any ERC20 token, including the generated LP tokens.
+## Setup
 
-### Cross-Chain Compatibility
-The frontend is built to seamlessly support multiple chains. Configuration is stored in `constants.ts` keyed by Chain ID (e.g., `31337` for Anvil, `11155111` for Sepolia). Wagmi automatically detects the connected user's network and utilizes the corresponding contract addresses.
+```bash
+npm install
+cp .env.example .env.local   # then fill in what you need
+npm run dev
+```
 
-## Getting Started
+| Variable | Purpose |
+| --- | --- |
+| `VITE_DEFAULT_CHAIN_ID` | `31337` to default to Anvil before a wallet connects; empty means Sepolia |
+| `VITE_SEPOLIA_RPC_URL` | Dedicated Sepolia RPC (falls back to a public one) |
+| `VITE_REOWN_PROJECT_ID` | Enables the AppKit modal (WalletConnect, many wallets); empty means injected wallets only |
+| `VITE_INDEXER_URL` | Ponder indexer base URL for charts and history |
 
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v18 or higher recommended)
-- A package manager (`npm`, `yarn`, or `pnpm`)
-- A Web3 wallet extension installed in your browser (e.g., MetaMask, Rabby)
+For a local chain, see the root README (`anvil` + `DeployAll.s.sol`). Anvil addresses are
+deterministic and already in `src/config/deployments.ts`.
 
-### Installation & Setup
+## Scripts
 
-1. **Install dependencies**:
-   ```bash
-   npm install
-   ```
+| Script | What it does |
+| --- | --- |
+| `npm run dev` / `build` / `preview` | Vite |
+| `npm run lint` / `typecheck` | ESLint, `tsc -b` |
+| `npm test` | Vitest unit tests (`src/**/*.test.ts`) |
+| `npm run e2e` | Playwright against Anvil. Starts its own Vite in E2E mode (a wagmi `mock` connector as Anvil account #4) |
+| `npm run smoke` | Node script that runs every contract path the UI uses against Anvil |
+| `npm run simulate -- 150` | Random trades and liquidity moves over simulated days, for chart data |
+| `npm run sync-abis` | Regenerates `src/constants/abi.ts` from `../contracts/out` |
 
-2. **Configure Contract Addresses**:
-   Open `src/constants/constants.ts` and ensure the contract addresses match your deployed contracts. If you redeploy the smart contracts locally, update the `31337` chain config. 
+## Deploy
 
-3. **Start the development server**:
-   ```bash
-   npm run dev
-   ```
-
-4. Open your browser and navigate to `http://localhost:5173`.
-
-### Available Scripts
-
-- `npm run dev`: Starts the Vite development server.
-- `npm run build`: Compiles TypeScript and builds the application for production.
-- `npm run lint`: Runs ESLint to check for code quality issues.
-- `npm run preview`: Locally previews the production build.
-
-## Design Aesthetic (Neo-Brutalist)
-
-The application utilizes a **Neo-Brutalist** design language to create an engaging, modern DeFi experience. This is achieved using:
-- **High Contrast**: Bright yellow (`#e2ff3b`), neon pink (`#ff3bff`), and crisp whites against solid blacks.
-- **Harsh Borders**: Thick black borders on all interactive elements (`border-2 border-black` / `border-4`).
-- **Offset Shadows**: Flat, solid shadows offset to the bottom right (`shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]`) that compress on click for tactile feedback.
-- **Mathematical Grid**: A clean grid background layout in `index.css` to align with the decentralized, mathematical nature of AMMs.
-- **Typography**: `Lexend` (for headings/accents) and `Inter` (for readable body text).
+`vercel.json` configures a Vite build with SPA rewrites and long-lived caching for hashed assets.
+Set the `VITE_*` variables in the Vercel project, with `VITE_DEFAULT_CHAIN_ID` empty for Sepolia.

@@ -7,11 +7,14 @@ import { ButtonLink } from '../components/ui/ButtonLink';
 import { Badge, Row, Skeleton, Stat } from '../components/ui/misc';
 import { TokenLogo } from '../components/token/TokenLogo';
 import { TradeSimulator } from '../components/TradeSimulator';
+import { PoolMarket } from '../components/market/PoolMarket';
+import { indexerEnabled } from '../hooks/useIndexer';
 import { usePoolStats } from '../hooks/usePoolStats';
 import { useTokenList } from '../hooks/useTokenList';
 import { useDeployment } from '../hooks/useDeployment';
 import { formatBps } from '../utils/amm';
 import { formatAmount, formatUsd, shortAddress } from '../utils/format';
+import { formatPrice } from '../components/charts/chartUtils';
 
 const LP_DECIMALS = 18;
 
@@ -44,7 +47,10 @@ export function PoolDetailPage() {
   const { pool, token0, token1, amount0, amount1 } = row;
   const a = toParam(token0.address);
   const b = toParam(token1.address);
-  const price01 = amount1 / amount0;
+  // same orientation as the market chart: the volatile token priced in the numeraire
+  const invert = token0.symbol === 'USDC' || (row.price0 !== undefined && row.price1 !== undefined && row.price0 < row.price1);
+  const [base, quote] = invert ? [token1, token0] : [token0, token1];
+  const price = invert ? amount0 / amount1 : amount1 / amount0;
   const explorer = deployment?.explorer;
 
   return (
@@ -90,11 +96,17 @@ export function PoolDetailPage() {
         <Stat label="TVL" value={formatUsd(row.tvl)} />
         <Stat label={`${token0.symbol} pooled`} value={amount0.toLocaleString('en', { maximumSignificantDigits: 6 })} />
         <Stat label={`${token1.symbol} pooled`} value={amount1.toLocaleString('en', { maximumSignificantDigits: 6 })} />
-        <Stat label="Price" value={`${price01.toPrecision(5)}`} hint={`${token1.symbol} per ${token0.symbol}`} />
+        <Stat label={`${base.symbol} price`} value={formatPrice(price)} hint={`${quote.symbol} per ${base.symbol}`} />
       </div>
 
+      {indexerEnabled && (
+        <div className="mb-6">
+          <PoolMarket row={row} />
+        </div>
+      )}
+
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] items-start">
-        <Card accent="orange" elevation="lifted">
+        <Card accent="violet" elevation="lifted">
           <h2 className="m-0 mb-1 text-xl uppercase">The curve</h2>
           <p className="m-0 mb-4 text-sm text-muted">
             Every trade moves the pool along x·y = k. Drag the trade size to see how the price you get drifts from the spot price.
@@ -138,7 +150,7 @@ export function PoolDetailPage() {
             <Row label="token0">{token0.symbol}</Row>
             <Row label="token1">{token1.symbol}</Row>
           </dl>
-          <p className="m-0 text-xs text-muted">Volume, fees and price history arrive with the indexer.</p>
+          {!indexerEnabled && <p className="m-0 text-xs text-muted">Set VITE_INDEXER_URL to see volume, fees and price history.</p>}
         </Card>
       </div>
     </div>

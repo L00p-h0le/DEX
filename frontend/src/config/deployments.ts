@@ -13,6 +13,8 @@ export interface Deployment {
   router: Address;
   tokens: readonly Token[];
   explorer?: string;
+  /** 24h TWAP oracle (DexOracle) and the pair tokens it observes */
+  oracle?: { address: Address; tokenA: Address; tokenB: Address };
 }
 
 /**
@@ -29,6 +31,11 @@ export const DEPLOYMENTS: Partial<Record<number, Deployment>> = {
       { address: '0xCf7Ed3AccA5a467e9e704C703E8D87F634fB0Fc9', symbol: 'WBTC', name: 'Wrapped Bitcoin (test)', decimals: 8 },
       { address: '0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9', symbol: 'WETH', name: 'Wrapped Ether (test)', decimals: 18 },
     ],
+    oracle: {
+      address: '0x9A676e781A523b5d0C0e43731313A708CB607508',
+      tokenA: '0x9fE46736679d2D9a65F0992F2272dE9f3c7fa6e0', // USDC
+      tokenB: '0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9', // WETH
+    },
   },
   // [sepolia.id]: { factory: '0x…', router: '0x…', tokens: [...], explorer: 'https://sepolia.etherscan.io' },
 };

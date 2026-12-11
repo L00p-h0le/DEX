@@ -10,10 +10,14 @@ import { usePoolStats, type PoolRow } from '../hooks/usePoolStats';
 import { useTokenList } from '../hooks/useTokenList';
 import { formatBps } from '../utils/amm';
 import { formatAmount, formatUsd } from '../utils/format';
+import { AccountActivity } from '../components/market/AccountActivity';
+import { indexerEnabled } from '../hooks/useIndexer';
+import { useDeployment } from '../hooks/useDeployment';
 
 export function PositionsPage() {
   const { address: account } = useConnection();
   const { rows, isLoading } = usePoolStats();
+  const { deployment } = useDeployment();
   const positions = rows.filter((r) => r.pool.lpBalance > 0n).sort((a, b) => (b.positionValue ?? 0) - (a.positionValue ?? 0));
   const total = positions.reduce((s, r) => s + (r.positionValue ?? 0), 0);
 
@@ -67,6 +71,13 @@ export function PositionsPage() {
             ))}
           </div>
         </>
+      )}
+
+      {account && indexerEnabled && (
+        <Card elevation="raised" className="mt-8">
+          <h2 className="m-0 mb-3 text-lg uppercase">Your activity</h2>
+          <AccountActivity account={account} rows={rows} explorer={deployment?.explorer} />
+        </Card>
       )}
     </div>
   );

@@ -57,6 +57,9 @@ const bal = (t: Address, who: Address = account.address) =>
   pub.readContract({ address: t, abi: erc20Abi, functionName: 'balanceOf', args: [who] });
 
 async function main() {
+  // Reruns: the faucet has a 1h per-address cooldown, so move Anvil past it first
+  await pub.request({ method: 'evm_increaseTime' as never, params: [3_700] as never });
+  await pub.request({ method: 'evm_mine' as never, params: [] as never });
   chainNow = (await pub.getBlock()).timestamp;
   // 1. Faucet: claim each token, second claim must hit the cooldown
   for (const t of [USDC, WBTC, WETH]) {

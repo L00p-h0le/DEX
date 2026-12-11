@@ -11,6 +11,7 @@ import { FAUCET_TOKEN_ABI } from '../constants/abi';
 import type { Token } from '../config/deployments';
 import { useDeployment } from '../hooks/useDeployment';
 import { useTokenBalance } from '../hooks/useERC20';
+import { useChainNow } from '../hooks/useChainNow';
 import { useTx } from '../hooks/useTx';
 import { formatAmount, shortAddress } from '../utils/format';
 
@@ -82,8 +83,9 @@ function FaucetRow({ token, account }: { token: Token; account: `0x${string}` })
 
   const [lastDrip, cooldown, faucetAmount] = data ?? [];
   const availableAt = lastDrip && cooldown ? Number(lastDrip + cooldown) : 0;
-  // eslint-disable-next-line react-hooks/purity -- countdown snapshot, re-rendered every block
-  const secondsLeft = Math.max(0, availableAt - Math.floor(Date.now() / 1000));
+  // chain time, not wall time: Anvil's clock may have been advanced
+  const now = useChainNow();
+  const secondsLeft = now === undefined ? 0 : Math.max(0, availableAt - now);
 
   const claim = () =>
     tx.run(

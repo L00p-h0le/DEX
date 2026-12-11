@@ -15,6 +15,9 @@ export interface PoolRow {
   amount1: number;
   /** total value locked in numeraire units, if both tokens can be priced */
   tvl?: number;
+  /** value of one whole token0 / token1 in numeraire units */
+  price0?: number;
+  price1?: number;
   /** user's position */
   shareBps: bigint;
   owned0: bigint;
@@ -49,7 +52,7 @@ export function usePoolStats() {
       const owned0 = pool.totalSupply ? (pool.lpBalance * pool.reserve0) / pool.totalSupply : 0n;
       const owned1 = pool.totalSupply ? (pool.lpBalance * pool.reserve1) / pool.totalSupply : 0n;
       const positionValue = tvl !== undefined && pool.totalSupply ? (tvl * Number(pool.lpBalance)) / Number(pool.totalSupply) : undefined;
-      return [{ pool, token0, token1, amount0, amount1, tvl, shareBps, owned0, owned1, positionValue }];
+      return [{ pool, token0, token1, amount0, amount1, tvl, price0: p0, price1: p1, shareBps, owned0, owned1, positionValue }];
     });
   }, [pools, tokenMap, numeraire]);
 

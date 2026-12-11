@@ -1,11 +1,20 @@
 import { useCallback, useState } from 'react';
-import { useChainId, useConfig, useWriteContract } from 'wagmi';
-import { waitForTransactionReceipt } from 'wagmi/actions';
+import { useChainId, useConfig, useConnection, useWriteContract } from 'wagmi';
+import { estimateGas, waitForTransactionReceipt } from 'wagmi/actions';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
-import type { Hash, TransactionReceipt } from 'viem';
+import { encodeFunctionData, type EncodeFunctionDataParameters, type Hash, type TransactionReceipt } from 'viem';
 import { getErrorMessage } from '../utils/errors';
 import { txStore } from '../state/txStore';
+
+/**
+ * Gas limit = estimate + 20%. An estimate is only exact for the state it ran against: if the pair
+ * was already touched in the latest block, the estimate skips the TWAP accumulator writes that the
+ * real transaction (in a later block) performs, and an exact limit then runs out of gas.
+ */
+export function withGasMargin(estimate: bigint): bigint {
+  return (estimate * 12_000n) / 10_000n;
+}
 
 export type TxStatus = 'idle' | 'wallet' | 'pending' | 'success' | 'error';
 
@@ -26,7 +35,30 @@ export function useTx() {
   const config = useConfig();
   const chainId = useChainId();
   const queryClient = useQueryClient();
-  const { writeContractAsync } = useWriteContract();
+  const { address: account } = useConnection();
+  const { writeContractAsync: writeRaw } = useWriteContract();
+
+  // writeContractAsync with a padded gas limit; same signature as wagmi's
+  const writeContractAsync = useCallback(
+    async (params: Parameters<typeof writeRaw>[0]) => {
+      if (params.gas === undefined && account) {
+        try {
+          const estimate = await estimateGas(config, {
+            account,
+            to: params.address,
+            data: encodeFunctionData(params as unknown as EncodeFunctionDataParameters),
+            value: params.value,
+          });
+          return await writeRaw({ ...params, gas: withGasMargin(estimate) } as Parameters<typeof writeRaw>[0]);
+        } catch (err) {
+          // a reverting estimate: let the wallet's own estimate surface the reason; anything else is real
+          if (!isEstimateError(err)) throw err;
+        }
+      }
+      return writeRaw(params);
+    },
+    [config, account, writeRaw],
+  ) as typeof writeRaw;
   const [status, setStatus] = useState<TxStatus>('idle');
   const [hash, setHash] = useState<Hash>();
 
@@ -69,4 +101,9 @@ export function useTx() {
     hash,
     isBusy: status === 'wallet' || status === 'pending',
   };
+}
+
+/** True for errors thrown by our pre-flight estimateGas (not by the wallet or broadcast). */
+function isEstimateError(err: unknown): boolean {
+  return err instanceof Error && err.name === 'EstimateGasExecutionError';
 }

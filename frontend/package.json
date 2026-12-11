@@ -10,7 +10,11 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "sync-abis": "node scripts/sync-abis.mjs",
-    "smoke": "node scripts/smoke-anvil.ts"
+    "smoke": "node scripts/smoke-anvil.ts",
+    "simulate": "node scripts/simulate-activity.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@reown/appkit": "^2.0.0",
@@ -39,6 +43,7 @@
     "globals": "^17.6.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.59.2",
-    "vite": "^8.0.12"
+    "vite": "^8.0.12",
+    "vitest": "^5.1.2"
   }
 }

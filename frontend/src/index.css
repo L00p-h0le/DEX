@@ -19,6 +19,8 @@
   --primary: #e2ff3b;     /* lime: primary actions */
   --pink: #ff90e8;        /* Swap accent */
   --chart-trade: #c2188f; /* chart mark for a trade; ≥3:1 on surface (validated) */
+  --series-1: #257de0;    /* chart series (dataviz palette, validated vs this surface) */
+  --series-2: #f47230;    /* < 3:1 on white: always paired with direct labels + dashes */
   --cyan: #7df9ff;        /* Liquidity accent */
   --orange: #ffb347;      /* Pools accent */
   --violet: #c4b5fd;      /* Learn accent */
@@ -39,6 +41,8 @@
   --line: #f2f0ea;
   --shadow: #e2ff3b;
   --chart-trade: #e04cc0;
+  --series-1: #338ced;
+  --series-2: #e76624;
   --success: #4ade80;
   --warning: #fb923c;
   --danger: #f87171;

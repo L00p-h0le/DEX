@@ -22,7 +22,7 @@ import { useAmountsOut } from '../hooks/useRouter';
 import { useAllowance, useApprove, useTokenBalance } from '../hooks/useERC20';
 import { useTx } from '../hooks/useTx';
 import { useDebounced } from '../hooks/useDebounced';
-import { deadlineFromNow, useSettings } from '../hooks/useSettings';
+import { useDeadline, useSettings } from '../hooks/useSettings';
 import { applySlippage } from '../utils/amm';
 import { bestRoute, findPaths, routeImpactBps, routeMidPrice } from '../utils/routing';
 import type { Token } from '../config/deployments';
@@ -31,7 +31,8 @@ import { parseAmount, trimDecimals } from '../utils/format';
 export function SwapPage() {
   const { address: account } = useConnection();
   const { deployment, isWrongNetwork } = useDeployment();
-  const { slippageBps, deadlineMinutes } = useSettings();
+  const { slippageBps } = useSettings();
+  const newDeadline = useDeadline();
   const { resolve, toParam } = useTokenList();
 
   // Token pair lives in the URL: /swap?in=USDC&out=WETH (shareable, survives reload)
@@ -109,7 +110,7 @@ export function SwapPage() {
         address: deployment.router,
         abi: ROUTER_ABI,
         functionName: 'swapExactTokensForTokens',
-        args: [parsedIn, minOut, path as Address[], account, deadlineFromNow(deadlineMinutes)],
+        args: [parsedIn, minOut, path as Address[], account, newDeadline()],
       }),
     );
     if (receipt) {

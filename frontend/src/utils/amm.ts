@@ -51,10 +51,10 @@ export function applySlippage(amount: bigint, slippageBps: number): bigint {
   return (amount * (BPS - bps)) / BPS;
 }
 
-/** Integer square root (Babylonian), for first-deposit LP estimates. */
+/** Floor integer square root (Babylonian), for first-deposit LP estimates. Mirrors Solady's sqrt. */
 export function sqrt(value: bigint): bigint {
   if (value < 0n) throw new Error('sqrt of negative');
-  if (value < 2n) return value;
+  if (value < 4n) return value === 0n ? 0n : 1n; // the iteration below would return 2 for value = 2
   let x0 = value;
   let x1 = (value >> 1n) + 1n;
   while (x1 < x0) {

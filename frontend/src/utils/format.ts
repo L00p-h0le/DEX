@@ -22,15 +22,10 @@ export function formatAmount(value: bigint | undefined, decimals: number, maxDec
 
   const trimmedFrac = fracPart.slice(0, maxDecimals).replace(/0+$/, '');
   const withCommas = BigInt(intPart).toLocaleString('en-US');
-  if (intPart === '0' && trimmedFrac === '' ) return `<0.${'0'.repeat(maxDecimals - 1)}1`;
+  if (intPart === '0' && trimmedFrac === '') return `<0.${'0'.repeat(maxDecimals - 1)}1`;
   return trimmedFrac ? `${withCommas}.${trimmedFrac}` : withCommas;
 }
 
-/**
- * Parses user input into base units. Returns undefined for invalid / empty input.
- * Input with more fraction digits than `decimals` is truncated rather than rounded up,
- * so the user never spends more than they typed.
- */
 /** Trims a full-precision decimal string for display (derived, read-only amounts). Truncates, never rounds up. */
 export function trimDecimals(value: string, maxFraction = 8): string {
   const [int, frac = ''] = value.split('.');
@@ -41,6 +36,11 @@ export function trimDecimals(value: string, maxFraction = 8): string {
   return cut ? `${int}.${cut}` : int;
 }
 
+/**
+ * Parses user input into base units. Returns undefined for invalid / empty input.
+ * Input with more fraction digits than `decimals` is truncated rather than rounded up,
+ * so the user never spends more than they typed.
+ */
 export function parseAmount(input: string, decimals: number): bigint | undefined {
   const trimmed = input.trim();
   if (!/^\d*\.?\d*$/.test(trimmed) || trimmed === '' || trimmed === '.') return undefined;

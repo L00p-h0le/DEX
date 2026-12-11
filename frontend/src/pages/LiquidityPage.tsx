@@ -20,7 +20,7 @@ import { useTokenList } from '../hooks/useTokenList';
 import { usePair, type PairState } from '../hooks/usePair';
 import { useAllowance, useApprove, useTokenBalance } from '../hooks/useERC20';
 import { useTx } from '../hooks/useTx';
-import { deadlineFromNow, useSettings } from '../hooks/useSettings';
+import { useDeadline, useNowSeconds, useSettings } from '../hooks/useSettings';
 import { applySlippage, estimateLiquidityMinted, formatBps, poolShareBps, quote } from '../utils/amm';
 import { formatAmount, parseAmount, sanitizeAmountInput, trimDecimals } from '../utils/format';
 import { getErrorMessage } from '../utils/errors';
@@ -179,7 +179,8 @@ function AddLiquidity({
 }) {
   const { address: account } = useConnection();
   const { deployment, isWrongNetwork } = useDeployment();
-  const { slippageBps, deadlineMinutes } = useSettings();
+  const { slippageBps } = useSettings();
+  const newDeadline = useDeadline();
 
   // Uniswap-interface pattern: store only what the user typed; derive the other side.
   const [independent, setIndependent] = useState<'A' | 'B'>('A');
@@ -228,7 +229,7 @@ function AddLiquidity({
           applySlippage(amountA, slippageBps),
           applySlippage(amountB, slippageBps),
           account,
-          deadlineFromNow(deadlineMinutes),
+          newDeadline(),
         ],
       }),
     );
@@ -347,7 +348,9 @@ interface Permit {
 function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; pair: PairState; lpBalance?: bigint }) {
   const { address: account } = useConnection();
   const { chainId, deployment, isWrongNetwork } = useDeployment();
-  const { slippageBps, deadlineMinutes } = useSettings();
+  const { slippageBps } = useSettings();
+  const newDeadline = useDeadline();
+  const now = useNowSeconds();
   const [liquidity, setLiquidity] = useState('');
   const [permit, setPermit] = useState<Permit>();
   const [useApproveFlow, setUseApproveFlow] = useState(false);
@@ -384,7 +387,7 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
     if (!account || !pair.pairAddress || !deployment || nonce === undefined || !parsed) return;
     setSigning(true);
     try {
-      const deadline = deadlineFromNow(deadlineMinutes);
+      const deadline = newDeadline();
       const signature = await signTypedData(
         lpPermitTypedData({ chainId, pair: pair.pairAddress, owner: account, spender: deployment.router, value: parsed, nonce, deadline }),
       );
@@ -402,7 +405,7 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
     const minA = applySlippage(estA, slippageBps);
     const minB = applySlippage(estB, slippageBps);
     const label = `Remove ${tA.symbol}/${tB.symbol} liquidity`;
-    if (needsApproval && validPermit && validPermit.deadline <= BigInt(Math.floor(Date.now() / 1000))) {
+    if (needsApproval && validPermit && validPermit.deadline <= BigInt(now())) {
       setPermit(undefined);
       toast.error('Your signature expired. Sign again.');
       return;
@@ -419,7 +422,7 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
             address: deployment.router,
             abi: ROUTER_ABI,
             functionName: 'removeLiquidity',
-            args: [tA.address, tB.address, parsed, minA, minB, account, deadlineFromNow(deadlineMinutes)],
+            args: [tA.address, tB.address, parsed, minA, minB, account, newDeadline()],
           }),
     );
     if (receipt) {

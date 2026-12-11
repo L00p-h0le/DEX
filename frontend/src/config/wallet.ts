@@ -1,5 +1,5 @@
 import { createConfig, http, type Config } from 'wagmi';
-import { injected } from 'wagmi/connectors';
+import { injected, mock } from 'wagmi/connectors';
 import { anvil, sepolia } from 'wagmi/chains';
 import type { AppKitNetwork } from '@reown/appkit/networks';
 
@@ -34,7 +34,23 @@ const transports = {
   [anvil.id]: http('http://127.0.0.1:8545', { batch: true }),
 };
 
+/**
+ * E2E mode (VITE_E2E=1, used by Playwright only): a wagmi `mock` connector that is already
+ * connected as Anvil dev account #4. The mock answers eth_accounts/eth_chainId itself and forwards
+ * everything else (eth_sendTransaction, eth_signTypedData_v4) to Anvil, which signs for its
+ * unlocked dev accounts. No browser extension needed, and it can never touch a real network.
+ */
+export const E2E_ACCOUNT = '0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65' as const;
+const E2E = import.meta.env.VITE_E2E === '1';
+
 async function buildConfig(): Promise<Config> {
+  if (E2E) {
+    return createConfig({
+      chains: [anvil],
+      connectors: [mock({ accounts: [E2E_ACCOUNT], features: { defaultConnected: true, reconnect: true } })],
+      transports: { [anvil.id]: transports[anvil.id] },
+    });
+  }
   if (!projectId) {
     return createConfig({ chains, connectors: [injected()], transports });
   }
