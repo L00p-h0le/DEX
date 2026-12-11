@@ -5,9 +5,11 @@ import {Script, console} from "forge-std/Script.sol";
 import {DexFactory} from "../src/Core/DexFactory.sol";
 import {DexRouter} from "../src/Periphery/DexRouter.sol";
 import {FaucetToken} from "../src/Mocks/FaucetToken.sol";
+import {DexOracle} from "../src/Periphery/DexOracle.sol";
 
 /// @title DeployAll
-/// @notice One-shot deployment: core + router + rate-limited faucet tokens + seeded pools.
+/// @notice One-shot deployment: core + router + rate-limited faucet tokens + seeded pools
+///         + a 24h TWAP oracle on USDC/WETH.
 /// @dev Pools are priced around WETH = 3,000 USDC, WBTC = 60,000 USDC (= 20 WETH).
 ///      USDC/WETH and WETH/WBTC are deep; USDC/WBTC is deliberately shallow so that
 ///      routing USDC -> WETH -> WBTC beats the direct pair for larger trades.
@@ -23,11 +25,15 @@ contract DeployAll is Script {
         address usdc;
         address wbtc;
         address weth;
+        address oracle;
+        uint256 startBlock;
     }
 
     function run() external returns (Deployment memory d) {
         uint256 pk = vm.envUint("PRIVATE_KEY");
         address deployer = vm.addr(pk);
+
+        uint256 startBlock = block.number; // first block the indexer needs to scan
 
         vm.startBroadcast(pk);
 
@@ -55,9 +61,12 @@ contract DeployAll is Script {
         // Shallow: 60k USDC / 1 WBTC  -> 60,000 USDC per WBTC
         router.addLiquidity(address(usdc), address(wbtc), 60_000e6, 1e8, 0, 0, deployer, deadline);
 
+        // Fixed-window TWAP oracle on the main pair (needs reserves, so after seeding)
+        DexOracle oracle = new DexOracle(address(factory), address(usdc), address(weth));
+
         vm.stopBroadcast();
 
-        d = Deployment(address(factory), address(router), address(usdc), address(wbtc), address(weth));
+        d = Deployment(address(factory), address(router), address(usdc), address(wbtc), address(weth), address(oracle), startBlock);
         _log(d);
         _writeJson(d);
     }
@@ -69,6 +78,8 @@ contract DeployAll is Script {
         console.log("USDC:      ", d.usdc);
         console.log("WBTC:      ", d.wbtc);
         console.log("WETH:      ", d.weth);
+        console.log("DexOracle: ", d.oracle);
+        console.log("Start block:", d.startBlock);
     }
 
     function _writeJson(Deployment memory d) internal {
@@ -78,7 +89,9 @@ contract DeployAll is Script {
         vm.serializeAddress(key, "router", d.router);
         vm.serializeAddress(key, "usdc", d.usdc);
         vm.serializeAddress(key, "wbtc", d.wbtc);
-        string memory json = vm.serializeAddress(key, "weth", d.weth);
+        vm.serializeAddress(key, "weth", d.weth);
+        vm.serializeAddress(key, "oracle", d.oracle);
+        string memory json = vm.serializeUint(key, "startBlock", d.startBlock);
         vm.writeJson(json, string.concat("deployments/", vm.toString(block.chainid), ".json"));
     }
 }

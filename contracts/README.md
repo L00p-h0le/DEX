@@ -113,21 +113,34 @@ cd contracts
 forge test -vv
 ```
 
-77 tests, 0 failures
+90 tests, 0 failures
 
-| Suite | Tests | Coverage |
-| --- | --- | --- |
-| DexFactory | 11 | 100% lines, 100% branches |
-| DexPair | 17 (incl. 2 fuzz) | — |
-| DexLibrary | 17 | — |
-| DexOracle | 9 | — |
-| DexRouter | 10 | — |
-| Invariant (K never decreases) | 1 (128,000 calls, 0 reverts) | — |
+| Suite | Tests |
+| --- | --- |
+| DexFactory | 11 |
+| DexPair (incl. 2 fuzz) | 16 |
+| DexPair skim / sync (incl. donation-overflow regression + fuzz) | 7 |
+| DexLibrary | 17 |
+| DexOracle | 9 |
+| DexRouter | 10 |
+| DexRouter permit (`removeLiquidityWithPermit`, front-run griefing) | 6 |
+| FaucetToken (rate limit) | 6 |
+| FlashArb example (zero-capital arbitrage, callback auth) | 7 |
+| Invariant: K never decreases (about 128k calls, 0 reverts) | 1 |
 
-Invariant tested: `reserve0 * reserve1` after any sequence of mint/burn/swap operations never decreases. Verified across 128,000 randomized calls with zero reverts.
-Fuzz tested:
-- `mint` — arbitrary deposit amounts maintain correct LP share math
-- `swap` — arbitrary input amounts never violate the K-invariant
+Invariant tested: `reserve0 * reserve1` never decreases after any sequence of mint, burn, swap,
+donation, skim and sync operations.
+
+Also in CI: a gas snapshot check (`forge snapshot --no-match-test "Fuzz|invariant" --check`
+against `.gas-snapshot`), a gas report, coverage, and Slither (see [SECURITY.md](../SECURITY.md)).
+
+## Flash swap example
+
+`src/Examples/FlashArb.sol` borrows token A from one pool with a flash swap, sells it along a
+different route, repays the pool in token B (`getAmountIn` of the borrow), and keeps the
+difference, using no capital of its own. It shows the two checks every `dexV2Call` needs
+(`msg.sender` is the expected pair, `sender` is this contract), and its tests show the trade
+closing the price gap.
 
 ## Installation & Setup
 
@@ -144,8 +157,9 @@ forge test -vv
 # Run invariant tests
 forge test --match-path test/invariants/* -vv
 
-# Check coverage
-forge coverage
+# Coverage (the unoptimized coverage build changes DexPair's CREATE2 hash, so router paths
+# revert there; see SECURITY.md)
+forge coverage --ir-minimum --allow-failure --report summary
 ```
 
 Dependencies:
@@ -164,7 +178,9 @@ What this implementation defends against:
 - Integer overflow in K-invariant check — explicit `uint256` casting before multiplication
 
 Known limitations:
-- No ETH/WETH support — token-to-token pairs only
-- No permit (EIP-2612) support on LP tokens
+- No ETH/WETH support: token-to-token pairs only
+- No `...SupportingFeeOnTransferTokens` router variants
 - TWAP oracle susceptible to manipulation on low-liquidity pairs with infrequent updates
 - Init code hash in `DexLibrary.pairFor` must be updated if `DexPair` bytecode changes
+
+Full threat model and the donation-overflow finding: [SECURITY.md](../SECURITY.md).
