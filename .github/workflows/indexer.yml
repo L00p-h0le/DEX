@@ -1,0 +1,39 @@
+name: Indexer
+
+permissions: {}
+
+on:
+  push:
+    paths: ['indexer/**', '.github/workflows/indexer.yml']
+  pull_request:
+    paths: ['indexer/**', '.github/workflows/indexer.yml']
+  workflow_dispatch:
+
+jobs:
+  typecheck:
+    name: Codegen & typecheck
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: indexer
+    env:
+      # codegen loads ponder.config.ts, which needs a factory; this is the deterministic one
+      # DeployAll gets on a fresh Anvil (contracts/deployments/31337.json is git-ignored)
+      FACTORY_ADDRESS: '0x5FbDB2315678afecb367f032d93F642f64180aa3'
+      START_BLOCK: '0'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: indexer/package-lock.json
+
+      - run: npm ci
+      - run: npm run codegen
+      - run: npm run typecheck

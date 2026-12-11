@@ -11,7 +11,7 @@ on:
 
 jobs:
   forge:
-    name: Build & test
+    name: Build, test & gas
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -39,3 +39,66 @@ jobs:
 
       - name: Test
         run: forge test -vvv
+
+      # Fails when a change moves gas off the committed .gas-snapshot (regenerate with the same
+      # command minus --check). Fuzz/invariant tests are excluded: their gas depends on inputs.
+      - name: Gas snapshot
+        run: forge snapshot --no-match-test "Fuzz|invariant" --check
+
+      - name: Gas report
+        run: |
+          { echo '## Gas report'; echo '```'; forge test --gas-report --no-match-test "Fuzz|invariant"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: foundry-rs/foundry-toolchain@v1
+
+      # Coverage builds without the optimizer, which changes DexPair's creation code and so its
+      # CREATE2 address: router/flash-arb tests that derive pair addresses from
+      # DexLibrary.INIT_CODE_HASH revert here (they pass in the real `forge test` job above).
+      # --allow-failure keeps the report; those files are under-reported, not untested.
+      - name: Coverage
+        run: |
+          forge coverage --ir-minimum --allow-failure --report summary --report lcov \
+            --no-match-coverage "(script|test|InitCode)" | tee coverage.txt
+          { echo '## Coverage'; echo; grep -E '^\|' coverage.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lcov
+          path: contracts/lcov.info
+
+  slither:
+    name: Static analysis (Slither)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Install Slither
+        run: pipx install slither-analyzer
+
+      # Detectors excluded in slither.config.json are reviewed V2 design choices (see SECURITY.md).
+      - name: Slither
+        run: slither . --config-file slither.config.json --fail-medium

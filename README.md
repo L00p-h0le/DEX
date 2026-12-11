@@ -1,121 +1,116 @@
 # UNIDEX
 
-A decentralized exchange built from scratch in modern Solidity (0.8.20+), implementing Uniswap V2's constant product AMM architecture with deliberate improvements guided by the RareSkills Uniswap V2 Build Checklist. It features a fully integrated Neo-Brutalist React frontend and is actively deployed on the **Sepolia Testnet**.
+[![Contracts](https://github.com/L00p-h0le/DEX/actions/workflows/contracts.yml/badge.svg)](https://github.com/L00p-h0le/DEX/actions/workflows/contracts.yml)
+[![Frontend](https://github.com/L00p-h0le/DEX/actions/workflows/frontend.yml/badge.svg)](https://github.com/L00p-h0le/DEX/actions/workflows/frontend.yml)
+[![Indexer](https://github.com/L00p-h0le/DEX/actions/workflows/indexer.yml/badge.svg)](https://github.com/L00p-h0le/DEX/actions/workflows/indexer.yml)
 
-## What is this?
+A constant-product DEX built from scratch: Uniswap V2's economics rebuilt in modern Solidity, a
+multi-hop trading app, an event indexer with price/volume history, and a TWAP oracle. Everything
+runs end to end on a local chain, and the full user journey is covered by browser tests in CI.
 
-UNIDEX is a fully functional DEX supporting:
+**Live on Sepolia** (testnet; tokens have no value): see [Deployments](#deployments).
 
-- Permissionless token pair creation
-- Liquidity provision and withdrawal
-- Token swaps with slippage and deadline protection
-- Multi-hop routing across multiple pairs (natively supported by the smart contracts via `swapExactTokensForTokens` with full path arrays, though the current frontend UI focuses on direct swaps)
-- A TWAP price oracle resistant to flash loan manipulation
-- Flash swap support
-- A neo-brutalist web interface for interacting with the protocol
+## What's inside
 
-This is not a line-for-line clone of Uniswap V2. It uses V2's battle-tested economic model and security architecture as the reference design, then implements it with modern Solidity patterns, audited library dependencies, and improved gas efficiency. Every deviation from V2 is intentional and documented.
+| Layer | Highlights |
+| --- | --- |
+| **Protocol** (`contracts/`) | Factory + CREATE2 pairs, router with multi-hop swaps, `skim`/`sync`, EIP-2612 `removeLiquidityWithPermit`, flash swaps, a 24h TWAP oracle, a rate-limited faucet token, and a flash-swap arbitrage example |
+| **App** (`frontend/`) | Swap with automatic routing (BFS over the pool graph, best of every path ≤ 3 hops), add/remove liquidity (gasless approval via permit signatures), pools and positions pages, an interactive x·y=k curve explainer, transaction modal with decoded revert reasons |
+| **Data** (`indexer/`) | Ponder indexer for every pair the factory creates: swaps, liquidity events, reserve snapshots, hourly candles. Served over GraphQL and SQL |
+| **Analytics** (in the app) | Spot vs. TWAP price chart, hourly volume, 24h volume and fee APR per pool, recent trades, per-wallet history, live oracle panel |
 
-## Repository Structure
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Chain
+    F[DexFactory] -- CREATE2 --> P[DexPair × n]
+    R[DexRouter] --> P
+    O[DexOracle] -. reads cumulative prices .-> P
+    A[FlashArb example] -- flash swap --> P
+  end
+  subgraph Off-chain
+    I[Ponder indexer] -- events --> DB[(Postgres)]
+    DB --> G[GraphQL / SQL API]
+  end
+  UI[React app] -- wagmi / viem --> R
+  UI -- reads --> P
+  UI -- reads --> O
+  UI -- history --> G
+  P -- Swap / Sync / Mint / Burn --> I
+```
+
+- **Reads that must be exact** (quotes, reserves, balances, allowances) come from the chain.
+  **History** (charts, volume, trades) comes from the indexer, and the app degrades gracefully
+  without it.
+- Routing runs locally on live reserves (`utils/routing.ts`), then the winning path is confirmed
+  with `router.getAmountsOut` before the user signs.
+
+## Quality
+
+| Suite | What it covers | Count |
+| --- | --- | --- |
+| Foundry unit + fuzz | Factory, pair math, skim/sync, library, oracle, router, permit, faucet, flash arbitrage | 89 |
+| Foundry invariant | `reserve0 · reserve1` never decreases across random mint/burn/swap/donate/skim/sync sequences (~128k calls) | 1 |
+| Vitest | AMM math, routing, formatting, TWAP integral, permit typed data, revert decoding | 43 |
+| Smoke (Node → Anvil) | Every contract path the UI uses, including local routing == on-chain quote | 12 checks |
+| Playwright (browser → Anvil) | Faucet → approve + swap → multi-hop quote → add liquidity → positions → permit removal | 6 |
+
+CI also runs Slither (gated at medium severity, with the reviewed exclusions explained in
+[SECURITY.md](./SECURITY.md)), a gas snapshot check, a gas report, and coverage.
+
+## Run it locally
+
+Requires [Foundry](https://getfoundry.sh) and Node 22.12+.
+
+```bash
+# 1. chain + contracts
+anvil
+cd contracts
+PRIVATE_KEY=0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80 \
+  forge script script/DeployAll.s.sol --rpc-url http://127.0.0.1:8545 --broadcast
+
+# 2. indexer (optional: charts and history)
+cd ../indexer && npm install && npm run dev
+
+# 3. app
+cd ../frontend && cp .env.example .env.local && npm install && npm run dev
+
+# optional: 150 random trades over simulated days, so the charts have something to show
+npm run simulate -- 150
+```
+
+That private key is Anvil's public dev account #0. Never use it on a real network.
+
+Tests: `forge test` (contracts), `npm test` / `npm run smoke` / `npm run e2e` (frontend; the
+last two need the Anvil deployment from step 1).
+
+## Deployments
+
+| Network | Contracts | App | Indexer |
+| --- | --- | --- | --- |
+| Sepolia (11155111) | `contracts/deployments/11155111.json` after `DeployAll` | Vercel (`frontend/vercel.json`) | Railway (`indexer/railway.json`) |
+| Anvil (31337) | deterministic, see `frontend/src/config/deployments.ts` | `npm run dev` | `npm run dev` |
+
+## Design decisions worth reading
+
+- [Every intentional difference from Uniswap V2](./contracts/README.md#key-improvements-over-uniswap-v2):
+  custom errors, Solady ERC20 with permit, OpenZeppelin guards, explicit `uint256` K-check.
+- [SECURITY.md](./SECURITY.md): threat model, the skim/sync griefing finding and its fix,
+  permit front-running, flash-callback authentication.
+- [Frontend](./frontend/README.md): data-fetching strategy, routing, transaction lifecycle,
+  chain-time vs. wall-clock deadlines.
+
+## Repository
 
 ```text
-DEX/
-├── contracts/          # All Solidity — core, periphery, tests, scripts
-│   ├── src/
-│   │   ├── Core/       # DexFactory, DexPair
-│   │   └── Periphery/  # DexRouter, DexOracle, DexLibrary
-│   └── test/           # 83 tests — unit, fuzz, invariant
-└── frontend/           # React + Wagmi swap UI
+contracts/   Solidity (Foundry): Core, Periphery, Examples, Mocks, tests, deploy scripts
+frontend/    React 19 + Vite + wagmi/viem app, Vitest unit tests, Playwright E2E
+indexer/     Ponder indexer: schema, event handlers, GraphQL/SQL API
 ```
-
-→ [Full technical documentation and architecture breakdown](./contracts/README.md)
-→ [Frontend documentation](./frontend/README.md)
-
-## Quick Start
-
-### Contracts
-
-```bash
-git clone https://github.com/L00p-h0le/DEX
-cd DEX/contracts
-
-forge install
-forge test -vv
-```
-
-### Frontend
-
-```bash
-cd DEX/frontend
-
-npm install
-npm run dev
-```
-
-## Test Results
-
-**83 tests, 0 failures**
-- Ran 11 tests for DexFactory      — 11 passed
-- Ran 16 tests for DexPair         — 16 passed (includes 2 fuzz tests)
-- Ran 7  tests for skim / sync     — 7  passed (includes donation-overflow griefing regression + fuzz)
-- Ran 17 tests for DexLibrary      — 17 passed
-- Ran 9  tests for DexOracle       — 9  passed
-- Ran 10 tests for DexRouter       — 10 passed
-- Ran 6  tests for FaucetToken     — 6  passed (rate-limited testnet faucet)
-- Ran 1  invariant test            — 1  passed (includes skim/sync/donation actions, 0 reverts)
-
-The invariant test verifies that `reserve0 * reserve1` never decreases across any randomized sequence of mint, burn, and swap operations — the core safety property of a constant product AMM.
-
-## Key Improvements Over Uniswap V2
-
-Built following the RareSkills checklist for modernizing V2:
-
-- **Solidity 0.8.20+** — native overflow protection, cleaner syntax
-- **Solady ERC20 for the LP token** — significant gas savings over V2's custom ERC20
-- **OpenZeppelin ReentrancyGuard** — replaces V2's custom `uint private unlocked` flag
-- **OpenZeppelin SafeERC20** — replaces V2's hand-rolled assembly `_safeTransfer`
-- **Native CREATE2 syntax** — `new DexPair{salt: salt}()` replaces assembly-based deployment in Factory
-- **Custom errors** — replaces all require strings for cheaper deployment and clearer reverts
-- **immutable feeToSetter** — protocol fee admin locked at deploy time, not transferable
-- **Explicit uint256 casting in K-invariant check** — prevents silent overflow on large balances
-- **unchecked price accumulator** — intentional overflow preserved correctly for TWAP math
-
-The economic model — constant product formula, 0.3% fee, LP token share math, protocol fee mechanism, TWAP accumulator design — is identical to Uniswap V2.
-
-## Tech Stack
-
-### Contracts:
-
-- **Foundry** — build, test, deploy
-- **Solady** — gas-optimized ERC20 and math libraries
-- **OpenZeppelin Contracts** — ReentrancyGuard, SafeERC20
-
-### Frontend:
-
-- **React + Vite** — UI framework and bundler
-- **Tailwind CSS v4** — Utility-first styling with neo-brutalist aesthetic
-- **Wagmi v2 & Viem** — Ethereum React hooks for wallet connection and contract interactions
-
-## Build Status
-
-| Component | Status |
-| :--- | :--- |
-| DexFactory | ✅ Complete |
-| DexPair (mint/burn/swap/TWAP) | ✅ Complete |
-| DexRouter | ✅ Complete |
-| DexOracle | ✅ Complete |
-| DexLibrary | ✅ Complete |
-| Unit + Fuzz + Invariant Tests | ✅ 83/83 passing |
-| NatSpec Documentation | ✅ Complete |
-| Frontend — Swap UI | ✅ Complete |
-| Frontend — Liquidity UI | ✅ Complete |
-| Testnet Deployment | ✅ Complete (Sepolia) |
 
 ## References
 
-- [Uniswap V2 Whitepaper](https://uniswap.org/whitepaper.pdf)
-- [RareSkills Uniswap V2 Build Checklist](https://rareskills.io/post/build-your-own-uniswap)
-- [Uniswap V2 Core Source](https://github.com/Uniswap/v2-core)
-- [Uniswap V2 Periphery Source](https://github.com/Uniswap/v2-periphery)
-
-Built with Foundry.
+- [Uniswap V2 whitepaper](https://uniswap.org/whitepaper.pdf)
+- [RareSkills Uniswap V2 build checklist](https://rareskills.io/post/build-your-own-uniswap)
+- [Uniswap V2 core](https://github.com/Uniswap/v2-core) and [periphery](https://github.com/Uniswap/v2-periphery)
