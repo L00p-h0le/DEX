@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Plus } from '@phosphor-icons/react';
+import { ChainUnavailable } from '../components/ChainUnavailable';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Card } from '../components/ui/Card';
 import { ButtonLink } from '../components/ui/ButtonLink';
@@ -34,7 +35,7 @@ function useVolume24h(rows: PoolRow[]) {
 const amt = (n: number) => n.toLocaleString('en', { maximumSignificantDigits: 6 });
 
 export function PoolsPage() {
-  const { rows, numeraire, isLoading, isEmpty } = usePoolStats();
+  const { rows, numeraire, isLoading, isEmpty, error, retry } = usePoolStats();
   const volumes = useVolume24h(rows);
   const totalVolume = volumes ? [...volumes.values()].reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0) : undefined;
   const sorted = [...rows].sort((a, b) => (b.tvl ?? 0) - (a.tvl ?? 0));
@@ -54,6 +55,10 @@ export function PoolsPage() {
         }
       />
 
+      {error ? (
+        <ChainUnavailable onRetry={retry} />
+      ) : (
+      <>
       <div className="grid gap-4 sm:grid-cols-3 mb-6">
         <Stat label="Pools" value={isLoading ? undefined : String(rows.length)} />
         <Stat label={`Total value locked${numeraire ? '' : ' (unpriced)'}`} value={isLoading ? undefined : formatUsd(totalTvl)} />
@@ -110,6 +115,8 @@ export function PoolsPage() {
         <p className="mt-3 text-xs text-muted">
           TVL is priced in {numeraire.symbol} from the pools&apos; own mid prices (testnet tokens have no market price).
         </p>
+      )}
+      </>
       )}
     </div>
   );

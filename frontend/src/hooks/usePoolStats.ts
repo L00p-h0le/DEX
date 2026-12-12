@@ -31,7 +31,7 @@ export interface PoolRow {
  * the pools' liquidity. That's fine for a testnet dashboard; Week 4's indexer adds history.
  */
 export function usePoolStats() {
-  const { pools, isLoading, isEmpty } = usePools();
+  const { pools, isLoading, isEmpty, error, retry } = usePools();
   const { tokens } = useTokenList();
   const addresses = useMemo(() => pools.flatMap((p) => [p.token0, p.token1]), [pools]);
   const tokenMap = useTokenMap(addresses);
@@ -56,5 +56,5 @@ export function usePoolStats() {
     });
   }, [pools, tokenMap, numeraire]);
 
-  return { rows, pools, tokenMap, numeraire, isLoading, isEmpty };
+  return { rows, pools, tokenMap, numeraire, isLoading, isEmpty, error, retry };
 }

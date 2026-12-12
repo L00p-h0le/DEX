@@ -12,7 +12,8 @@ import './index.css';
 const queryClient = new QueryClient({
   defaultOptions: {
     // Chain reads are refreshed per block by <BlockRefresher />; don't refetch on every window focus
-    queries: { refetchOnWindowFocus: false },
+    queries: { refetchOnWindowFocus: false, retry: 1 },
+    // one retry: a dead RPC should show an error in seconds, not after a long backoff
   },
 });
 

@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useConnection } from 'wagmi';
 import { Plus } from '@phosphor-icons/react';
+import { ChainUnavailable } from '../components/ChainUnavailable';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Card } from '../components/ui/Card';
 import { ButtonLink } from '../components/ui/ButtonLink';
@@ -17,7 +18,7 @@ import { useDeployment } from '../hooks/useDeployment';
 
 export function PositionsPage() {
   const { address: account } = useConnection();
-  const { rows, isLoading } = usePoolStats();
+  const { rows, isLoading, error, retry } = usePoolStats();
   const { deployment } = useDeployment();
   const positions = rows.filter((r) => r.pool.lpBalance > 0n).sort((a, b) => (b.positionValue ?? 0) - (a.positionValue ?? 0));
   const total = positions.reduce((s, r) => s + (r.positionValue ?? 0), 0);
@@ -43,6 +44,8 @@ export function PositionsPage() {
           <p className="m-0 mb-4 font-semibold text-ink">Connect a wallet to see your liquidity positions.</p>
           <WalletButton />
         </Card>
+      ) : error ? (
+        <ChainUnavailable onRetry={retry} />
       ) : isLoading ? (
         <div className="grid gap-4 md:grid-cols-2">
           <Skeleton className="h-48 w-full" />

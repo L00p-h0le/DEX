@@ -25,7 +25,7 @@ export function usePools() {
   const { deployment } = useDeployment();
   const { address: account } = useConnection();
 
-  const { data: length, isLoading: l1 } = useReadContract({
+  const { data: length, isLoading: l1, error: e1, refetch: r1 } = useReadContract({
     address: deployment?.factory,
     abi: FACTORY_ABI,
     functionName: 'allPairsLength',
@@ -33,7 +33,7 @@ export function usePools() {
   });
   const count = length === undefined ? 0 : Math.min(Number(length), MAX_PAIRS);
 
-  const { data: addresses, isLoading: l2 } = useReadContracts({
+  const { data: addresses, isLoading: l2, error: e2, refetch: r2 } = useReadContracts({
     allowFailure: false,
     contracts: Array.from({ length: count }, (_, i) => ({
       address: deployment?.factory,
@@ -46,7 +46,7 @@ export function usePools() {
 
   const pairs = useMemo(() => (addresses ?? []) as Address[], [addresses]);
   const PER = 5;
-  const { data: state, isLoading: l3 } = useReadContracts({
+  const { data: state, isLoading: l3, error: e3, refetch: r3 } = useReadContracts({
     allowFailure: false,
     contracts: pairs.flatMap((pair) => [
       { address: pair, abi: PAIR_ABI, functionName: 'token0' } as const,
@@ -73,5 +73,19 @@ export function usePools() {
     });
   }, [state, pairs, account]);
 
-  return { pools, isLoading: !!deployment && (l1 || (count > 0 && (l2 || l3))), isEmpty: length === 0n };
+  // An unreachable RPC (e.g. Anvil not running) must surface as an error, not an endless skeleton
+  const error = e1 ?? e2 ?? e3 ?? null;
+  const retry = () => {
+    void r1();
+    if (count > 0) void r2();
+    if (pairs.length > 0) void r3();
+  };
+
+  return {
+    pools,
+    isLoading: !error && !!deployment && (l1 || (count > 0 && (l2 || l3))),
+    isEmpty: length === 0n,
+    error,
+    retry,
+  };
 }
