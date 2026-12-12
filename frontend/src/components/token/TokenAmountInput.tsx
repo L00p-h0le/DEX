@@ -41,26 +41,39 @@ export function TokenAmountInput({
   };
 
   return (
-    <div className={cx('neo-border p-4', readOnly ? 'bg-surface-2' : 'bg-surface')}>
-      <div className="flex justify-between items-center mb-2 text-xs font-bold uppercase text-muted">
+    <div
+      className={cx(
+        'rounded-xl border border-line p-4 transition-colors',
+        readOnly ? 'bg-surface-2/40' : 'bg-surface-2/65 focus-within:border-primary focus-within:bg-surface',
+      )}
+    >
+      <div className="flex justify-between items-center mb-2 text-xs font-medium text-muted">
         <label htmlFor={inputId}>{label}</label>
         {token && balance !== undefined && (
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5">
             <button
               type="button"
               disabled={readOnly}
               onClick={() => fill(100n)}
-              className="normal-case font-mono tabular hover:text-ink disabled:hover:text-muted"
+              className="font-mono tabular hover:text-ink disabled:hover:text-muted transition-colors cursor-pointer disabled:cursor-default"
               title={readOnly ? undefined : 'Use full balance'}
             >
               Balance: {formatAmount(balance, token.decimals)}
             </button>
             {showShortcuts && !readOnly && balance > 0n && (
               <>
-                <button type="button" onClick={() => fill(50n)} className="px-1.5 border-2 border-line bg-surface-2 text-ink hover:bg-primary hover:text-on-accent">
+                <button
+                  type="button"
+                  onClick={() => fill(50n)}
+                  className="px-2 py-0.5 rounded-md border border-line bg-surface text-ink hover:border-primary/40 hover:text-primary transition-colors cursor-pointer"
+                >
                   50%
                 </button>
-                <button type="button" onClick={() => fill(100n)} className="px-1.5 border-2 border-line bg-primary text-on-accent">
+                <button
+                  type="button"
+                  onClick={() => fill(100n)}
+                  className="px-2 py-0.5 rounded-md bg-primary-soft text-primary hover:bg-primary hover:text-on-accent font-semibold transition-colors cursor-pointer"
+                >
                   Max
                 </button>
               </>
@@ -86,16 +99,15 @@ export function TokenAmountInput({
               if (v !== null) onAmountChange?.(v);
             }}
             className={cx(
-              'flex-1 min-w-0 bg-transparent font-display font-extrabold tabular',
+              'flex-1 min-w-0 bg-transparent font-display font-bold tracking-tight tabular text-ink',
               amount.length > 12 ? 'text-lg sm:text-2xl' : amount.length > 7 ? 'text-xl sm:text-3xl' : 'text-3xl',
-              ' focus:outline-none placeholder:text-muted/50',
+              'focus:outline-none placeholder:text-muted/40',
             )}
           />
         )}
 
         <TokenPicker token={token} onChange={onTokenChange} otherToken={otherToken} />
       </div>
-
     </div>
   );
 }

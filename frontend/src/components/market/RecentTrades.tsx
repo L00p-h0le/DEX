@@ -1,3 +1,4 @@
+import { ArrowRight, ArrowUpRight } from '@phosphor-icons/react';
 import type { Token } from '../../config/deployments';
 import type { SwapRow } from '../../utils/indexer';
 import { formatAmount, shortAddress } from '../../utils/format';
@@ -24,11 +25,11 @@ export function RecentTrades({
       <table className="w-full border-collapse text-sm">
         <caption className="sr-only">Recent trades</caption>
         <thead>
-          <tr className="text-left text-xs uppercase text-muted border-b-2 border-line">
-            <th scope="col" className="py-2 pr-3">Time</th>
-            <th scope="col" className="py-2 pr-3">Trade</th>
-            <th scope="col" className="py-2 pr-3 hidden sm:table-cell">Account</th>
-            <th scope="col" className="py-2 text-right">Tx</th>
+          <tr className="text-left text-xs font-medium text-muted border-b border-line">
+            <th scope="col" className="py-2 pr-3 font-medium">Time</th>
+            <th scope="col" className="py-2 pr-3 font-medium">Trade</th>
+            <th scope="col" className="py-2 pr-3 font-medium hidden sm:table-cell">Account</th>
+            <th scope="col" className="py-2 text-right font-medium">Tx</th>
           </tr>
         </thead>
         <tbody>
@@ -38,25 +39,33 @@ export function RecentTrades({
             const amountIn = sell0 ? BigInt(s.amount0In) : BigInt(s.amount1In);
             const amountOut = sell0 ? BigInt(s.amount1Out) : BigInt(s.amount0Out);
             return (
-              <tr key={s.id} className="border-b border-line/15 last:border-b-0">
-                <td className="py-2 pr-3 whitespace-nowrap text-muted font-mono">{ago(Number(s.timestamp), now)}</td>
-                <td className="py-2 pr-3 whitespace-nowrap font-mono tabular">
-                  <span className="inline-flex items-center gap-1">
+              <tr key={s.id} className="border-b border-line/60 last:border-b-0">
+                <td className="py-2.5 pr-3 whitespace-nowrap text-muted font-mono text-xs">{ago(Number(s.timestamp), now)}</td>
+                <td className="py-2.5 pr-3 whitespace-nowrap font-mono tabular text-xs sm:text-sm">
+                  <span className="inline-flex items-center gap-1.5">
                     <TokenLogo symbol={tin.symbol} address={tin.address} size="sm" />
                     {formatAmount(amountIn, tin.decimals)} {tin.symbol}
-                    <span aria-label="for" className="px-1 text-muted">→</span>
+                    <ArrowRight size={13} aria-label="for" className="text-muted mx-0.5 shrink-0" />
                     <TokenLogo symbol={tout.symbol} address={tout.address} size="sm" />
                     {formatAmount(amountOut, tout.decimals)} {tout.symbol}
                   </span>
                 </td>
-                <td className="py-2 pr-3 font-mono hidden sm:table-cell">{shortAddress(s.origin)}</td>
-                <td className="py-2 text-right font-mono">
+                <td className="py-2.5 pr-3 font-mono text-xs text-muted hidden sm:table-cell">{shortAddress(s.origin)}</td>
+                <td className="py-2.5 text-right font-mono text-xs">
                   {explorer ? (
-                    <a href={`${explorer}/tx/${s.txHash}`} target="_blank" rel="noreferrer" className="underline">
-                      {s.txHash.slice(0, 8)}↗
+                    <a
+                      href={`${explorer}/tx/${s.txHash}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-0.5 text-primary hover:underline"
+                    >
+                      {s.txHash.slice(0, 8)}
+                      <ArrowUpRight size={12} aria-hidden />
                     </a>
                   ) : (
-                    <span title={s.txHash}>{s.txHash.slice(0, 8)}</span>
+                    <span title={s.txHash} className="text-muted">
+                      {s.txHash.slice(0, 8)}
+                    </span>
                   )}
                 </td>
               </tr>

@@ -62,11 +62,11 @@ export function OraclePanel({
 
   return (
     <div className="flex flex-col gap-3">
-      <p className="m-0 text-sm text-muted">
-        <code className="font-mono">DexOracle</code> stores the average price over each completed {Number(period) / 3600}h window, from the pair&apos;s
-        cumulative-price accumulators. Anyone can call <code className="font-mono">update()</code> once a window has passed.
+      <p className="m-0 text-sm text-muted leading-relaxed">
+        <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-surface-2 text-ink">DexOracle</code> stores the average price over each completed {Number(period) / 3600}h window, from the pair&apos;s
+        cumulative-price accumulators. Anyone can call <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-surface-2 text-ink">update()</code> once a window has passed.
       </p>
-      <dl className="m-0 neo-border bg-surface px-4 py-2">
+      <dl className="m-0 rounded-xl border border-line bg-surface-2/40 px-4 py-2">
         <Row label="Oracle TWAP">
           {hasValue ? `1 ${base.symbol} = ${formatPrice(value)} ${quote.symbol}` : 'Not updated yet'}
         </Row>

@@ -76,11 +76,11 @@ async function buildConfig(): Promise<Config> {
     features: { analytics: false, email: false, socials: false, swaps: false, onramp: false },
     themeMode: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
     themeVariables: {
-      '--w3m-accent': '#e2ff3b',
-      '--w3m-color-mix': '#141414',
-      '--w3m-color-mix-strength': 8,
-      '--w3m-border-radius-master': '0px',
-      '--w3m-font-family': 'Inter, system-ui, sans-serif',
+      '--w3m-accent': '#2563EB',
+      '--w3m-color-mix': '#0F172A',
+      '--w3m-color-mix-strength': 6,
+      '--w3m-border-radius-master': '2px',
+      '--w3m-font-family': '"Plus Jakarta Sans", system-ui, sans-serif',
     },
   });
 

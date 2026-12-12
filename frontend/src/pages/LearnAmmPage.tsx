@@ -43,7 +43,7 @@ export function LearnAmmPage() {
         </Explainer>
       </div>
 
-      <Card accent="violet" elevation="lifted">
+      <Card variant="bezel">
         <div className="flex flex-wrap items-end gap-4 mb-5 min-w-0">
           {isLoading ? (
             <Skeleton className="h-10 w-80" />
@@ -73,27 +73,27 @@ export function LearnAmmPage() {
         ) : choice === SANDBOX && sandboxX > 0 && sandboxY > 0 ? (
           <TradeSimulator reserve0={sandboxX} reserve1={sandboxY} symbol0="X" symbol1="Y" />
         ) : (
-          <p className="m-0 font-bold">Enter positive reserves.</p>
+          <p className="m-0 font-semibold text-ink">Enter positive reserves.</p>
         )}
       </Card>
 
-      <Card elevation="flat" className="mt-6 bg-surface-2">
-        <h2 className="m-0 mb-2 text-lg uppercase">What the curve doesn&apos;t show</h2>
-        <ul className="m-0 pl-5 flex flex-col gap-1 text-sm">
+      <Card variant="subtle" className="mt-6">
+        <h2 className="m-0 mb-2.5 text-lg font-semibold">What the curve doesn&apos;t show</h2>
+        <ul className="m-0 pl-5 flex flex-col gap-1.5 text-sm text-muted leading-relaxed">
           <li>
-            <strong>Fees grow k.</strong> 0.3% of every input stays in the pool, so after a trade the pool sits slightly <em>above</em> the old curve.
+            <strong className="text-ink">Fees grow k.</strong> 0.3% of every input stays in the pool, so after a trade the pool sits slightly <em>above</em> the old curve.
             That growth is the LPs&apos; income.
           </li>
           <li>
-            <strong>Arbitrage pulls the price back.</strong> After a big trade the pool is cheaper than other markets, and arbitrageurs trade it back,
+            <strong className="text-ink">Arbitrage pulls the price back.</strong> After a big trade the pool is cheaper than other markets, and arbitrageurs trade it back,
             which is why LPs face impermanent loss.
           </li>
           <li>
-            <strong>Multi-hop compounds impact.</strong> USDC → WETH → WBTC pays the fee twice but can still beat a shallow direct pool. The swap page
+            <strong className="text-ink">Multi-hop compounds impact.</strong> USDC → WETH → WBTC pays the fee twice but can still beat a shallow direct pool. The swap page
             compares every route.
           </li>
         </ul>
-        <div className="mt-4 flex gap-2">
+        <div className="mt-4 flex gap-2.5">
           <ButtonLink to="/swap" variant="primary" size="sm">
             Try a swap
           </ButtonLink>
@@ -108,17 +108,17 @@ export function LearnAmmPage() {
 
 function Explainer({ n, title, children }: { n: string; title: string; children: ReactNode }) {
   return (
-    <div className="neo-border bg-surface p-4">
-      <p className="m-0 font-display font-black text-2xl">{n}</p>
-      <h2 className="m-0 mb-1 text-base uppercase">{title}</h2>
-      <p className="m-0 text-sm text-muted">{children}</p>
+    <div className="rounded-2xl border border-line bg-surface shadow-card p-5">
+      <span className="inline-grid size-7 place-items-center rounded-lg bg-primary-soft text-primary font-mono text-xs font-bold mb-3">{n}</span>
+      <h2 className="m-0 mb-1 text-base font-semibold">{title}</h2>
+      <p className="m-0 text-sm text-muted leading-relaxed">{children}</p>
     </div>
   );
 }
 
 function ReserveInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
-    <label className="flex flex-col text-xs font-bold uppercase text-muted">
+    <label className="flex flex-col text-xs font-medium text-muted">
       {label}
       <input
         inputMode="decimal"
@@ -127,7 +127,7 @@ function ReserveInput({ label, value, onChange }: { label: string; value: string
           const v = sanitizeAmountInput(e.target.value);
           if (v !== null) onChange(v);
         }}
-        className="mt-1 w-28 neo-border bg-surface px-2 py-1.5 font-mono text-sm text-ink focus:outline-none"
+        className="mt-1 w-28 rounded-lg border border-line bg-surface-2/60 px-2.5 py-1.5 font-mono text-sm text-ink focus:outline-none focus:border-primary focus:bg-surface transition-colors"
       />
     </label>
   );

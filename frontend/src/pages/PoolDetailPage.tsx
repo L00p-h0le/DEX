@@ -1,6 +1,7 @@
 import { Link, useParams } from 'react-router';
 import { isAddress } from 'viem';
 import { useConnection } from 'wagmi';
+import { ArrowLeft, ArrowUpRight } from '@phosphor-icons/react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Card } from '../components/ui/Card';
 import { ButtonLink } from '../components/ui/ButtonLink';
@@ -37,8 +38,8 @@ export function PoolDetailPage() {
   }
   if (!row) {
     return (
-      <Card accent="orange" className="max-w-lg mx-auto text-center">
-        <p className="m-0 mb-4 font-bold">No pool found at {param && isAddress(param) ? shortAddress(param) : 'that address'} on this network.</p>
+      <Card variant="bezel" className="max-w-lg mx-auto" innerClassName="text-center">
+        <p className="m-0 mb-4 font-semibold text-ink">No pool found at {param && isAddress(param) ? shortAddress(param) : 'that address'} on this network.</p>
         <ButtonLink to="/pools">All pools</ButtonLink>
       </Card>
     );
@@ -55,9 +56,10 @@ export function PoolDetailPage() {
 
   return (
     <div>
-      <nav aria-label="Breadcrumb" className="mb-3 text-sm font-bold">
-        <Link to="/pools" className="text-muted hover:text-ink">
-          ← All pools
+      <nav aria-label="Breadcrumb" className="mb-3 text-sm font-medium">
+        <Link to="/pools" className="inline-flex items-center gap-1.5 text-muted hover:text-ink no-underline transition-colors">
+          <ArrowLeft size={15} aria-hidden />
+          All pools
         </Link>
       </nav>
 
@@ -71,8 +73,14 @@ export function PoolDetailPage() {
               <TokenLogo symbol={token1.symbol} address={token1.address} />
             </span>
             {explorer ? (
-              <a href={`${explorer}/address/${pool.address}`} target="_blank" rel="noreferrer" className="underline">
-                {shortAddress(pool.address)} ↗
+              <a
+                href={`${explorer}/address/${pool.address}`}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-primary hover:underline"
+              >
+                {shortAddress(pool.address)}
+                <ArrowUpRight size={13} aria-hidden />
               </a>
             ) : (
               <span title={pool.address}>{shortAddress(pool.address)}</span>
@@ -106,21 +114,21 @@ export function PoolDetailPage() {
       )}
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem] items-start">
-        <Card accent="violet" elevation="lifted">
-          <h2 className="m-0 mb-1 text-xl uppercase">The curve</h2>
+        <Card variant="bezel">
+          <h2 className="m-0 mb-1 text-lg font-semibold">The curve</h2>
           <p className="m-0 mb-4 text-sm text-muted">
             Every trade moves the pool along x·y = k. Drag the trade size to see how the price you get drifts from the spot price.
           </p>
           <TradeSimulator reserve0={amount0} reserve1={amount1} symbol0={token0.symbol} symbol1={token1.symbol} />
         </Card>
 
-        <Card elevation="raised" className="flex flex-col gap-3">
-          <h2 className="m-0 text-lg uppercase">Your position</h2>
+        <Card variant="default" className="flex flex-col gap-3">
+          <h2 className="m-0 text-lg font-semibold">Your position</h2>
           {!account ? (
-            <p className="m-0 text-sm">Connect a wallet to see your position.</p>
+            <p className="m-0 text-sm text-muted">Connect a wallet to see your position.</p>
           ) : pool.lpBalance === 0n ? (
             <>
-              <p className="m-0 text-sm">You have no liquidity in this pool.</p>
+              <p className="m-0 text-sm text-muted">You have no liquidity in this pool.</p>
               <ButtonLink to={`/liquidity?a=${a}&b=${b}`} variant="primary" fullWidth>
                 Provide liquidity
               </ButtonLink>
@@ -144,7 +152,7 @@ export function PoolDetailPage() {
               </div>
             </>
           )}
-          <hr className="w-full border-0 border-t-2 border-line/20 my-1" />
+          <hr className="w-full border-0 border-t border-line my-1" />
           <dl className="m-0">
             <Row label="LP supply">{formatAmount(pool.totalSupply, LP_DECIMALS, 6)}</Row>
             <Row label="token0">{token0.symbol}</Row>

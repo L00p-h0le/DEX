@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router';
-import { AnimatePresence, motion } from 'motion/react';
+import { motion } from 'motion/react';
 import { Toaster } from 'react-hot-toast';
+import { ArrowUpRight, Moon, Sun } from '@phosphor-icons/react';
 import { WalletButton, NetworkBadge } from '../wallet/WalletButton';
 import { NetworkGuard } from '../NetworkGuard';
 import { BlockRefresher } from '../BlockRefresher';
@@ -16,7 +17,7 @@ const NAV = [
   { to: '/faucet', label: 'Faucet' },
 ] as const;
 
-function NavItems({ className }: { className?: string }) {
+function NavItems({ className, pillId }: { className?: string; pillId: string }) {
   const { pathname } = useLocation();
   // the add/remove liquidity screen is reached from Pools and Positions, so it lives under Pools
   const isLiquidity = pathname.startsWith('/liquidity');
@@ -26,14 +27,29 @@ function NavItems({ className }: { className?: string }) {
         <NavLink
           key={item.to}
           to={item.to}
-          className={({ isActive }) =>
-            cx(
-              'px-3 py-1.5 font-display font-bold uppercase text-sm border-2 transition-colors whitespace-nowrap',
-              isActive || (isLiquidity && item.to === '/pools') ? 'bg-ink text-bg border-line' : 'border-transparent hover:border-line',
-            )
-          }
+          className={({ isActive }) => {
+            const active = isActive || (isLiquidity && item.to === '/pools');
+            return cx(
+              'relative px-2.5 sm:px-3.5 py-1.5 rounded-lg font-display font-medium text-xs sm:text-sm transition-colors whitespace-nowrap no-underline',
+              active ? 'text-ink font-semibold' : 'text-muted hover:text-ink',
+            );
+          }}
         >
-          {item.label}
+          {({ isActive }) => {
+            const active = isActive || (isLiquidity && item.to === '/pools');
+            return (
+              <>
+                {active && (
+                  <motion.span
+                    layoutId={pillId}
+                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                    className="absolute inset-0 rounded-lg bg-surface shadow-soft border border-line/70"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
+              </>
+            );
+          }}
         </NavLink>
       ))}
     </nav>
@@ -47,20 +63,23 @@ function ThemeToggle() {
       type="button"
       onClick={toggle}
       aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-      className="size-10 grid place-items-center neo-border bg-surface hover:bg-surface-2"
+      className="size-9 rounded-xl grid place-items-center border border-line bg-surface text-muted hover:text-ink hover:bg-surface-2 hover:border-line-strong transition-colors cursor-pointer active:scale-[0.97]"
     >
-      <span aria-hidden className="text-lg">{theme === 'dark' ? '☀' : '☾'}</span>
+      {theme === 'dark' ? <Sun size={18} weight="regular" aria-hidden /> : <Moon size={18} weight="regular" aria-hidden />}
     </button>
   );
 }
 
 function Logo() {
   return (
-    <NavLink to="/swap" className="flex items-center gap-2 no-underline text-ink" aria-label="UNIDEX home">
-      <span aria-hidden className="size-9 grid place-items-center bg-primary text-on-accent neo-border shadow-neo-sm font-display font-black">
+    <NavLink to="/swap" className="flex items-center gap-2.5 no-underline text-ink" aria-label="UNIDEX home">
+      <span
+        aria-hidden
+        className="size-8 rounded-xl grid place-items-center bg-gradient-to-br from-primary to-primary-hover text-on-accent shadow-soft ring-1 ring-inset ring-white/20 font-display font-bold text-base"
+      >
         U
       </span>
-      <span className="font-display font-black text-2xl tracking-tighter hidden sm:inline">UNIDEX</span>
+      <span className="font-display font-bold text-lg tracking-tight hidden sm:inline">UNIDEX</span>
     </NavLink>
   );
 }
@@ -69,50 +88,62 @@ export function AppLayout() {
   const location = useLocation();
 
   return (
-    <div className="min-h-dvh flex flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 bg-primary text-on-accent px-3 py-2 neo-border">
+    <div className="min-h-dvh flex flex-col relative">
+      <div
+        aria-hidden
+        className="fixed inset-0 -z-10 pointer-events-none bg-[radial-gradient(ellipse_80%_45%_at_50%_-10%,var(--primary-soft),transparent)]"
+      />
+
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 bg-primary text-on-accent px-4 py-2 rounded-xl shadow-elevated font-medium text-sm"
+      >
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-20 bg-surface border-b-[3px] border-line">
+      <header className="sticky top-0 z-20 backdrop-blur-xl bg-surface/80 border-b border-line">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-5">
             <Logo />
-            <NavItems className="hidden md:flex gap-1" />
+            <NavItems pillId="nav-desktop" className="hidden md:flex items-center gap-1 bg-surface-2/75 p-1 rounded-xl border border-line" />
           </div>
-          <div className="flex items-stretch gap-2">
+          <div className="flex items-center gap-2">
             <ThemeToggle />
             <NetworkBadge />
             <WalletButton />
           </div>
         </div>
         {/* mobile nav */}
-        <NavItems className="md:hidden flex gap-1 overflow-x-auto px-4 pb-3" />
+        <NavItems
+          pillId="nav-mobile"
+          className="md:hidden flex items-center justify-between gap-0.5 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>a]:shrink-0"
+        />
       </header>
 
       <main id="main" className="flex-1 w-full max-w-6xl mx-auto px-4 py-8 sm:py-12">
         <NetworkGuard />
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.15 }}
-          >
-            <Outlet />
-          </motion.div>
-        </AnimatePresence>
+        <motion.div
+          key={location.pathname}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
+        >
+          <Outlet />
+        </motion.div>
       </main>
 
-      <footer className="border-t-[3px] border-line bg-surface">
-        <div className="max-w-6xl mx-auto px-4 py-6 flex flex-wrap gap-x-6 gap-y-2 justify-between text-sm">
-          <span className="font-bold">UNIDEX · testnet only, tokens have no value</span>
-          <span className="flex gap-4">
-            <a href="https://github.com/L00p-h0le/DEX" target="_blank" rel="noreferrer" className="underline font-bold">
-              Source ↗
-            </a>
-          </span>
+      <footer className="border-t border-line bg-surface/50">
+        <div className="max-w-6xl mx-auto px-4 py-5 flex flex-wrap gap-x-6 gap-y-2 justify-between items-center text-xs text-muted">
+          <span>UNIDEX · Testnet deployment, tokens hold no value</span>
+          <a
+            href="https://github.com/L00p-h0le/DEX"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink no-underline transition-colors"
+          >
+            Source
+            <ArrowUpRight size={14} aria-hidden />
+          </a>
         </div>
       </footer>
 
@@ -121,7 +152,8 @@ export function AppLayout() {
       <Toaster
         position="bottom-right"
         toastOptions={{
-          className: '!rounded-none !border-[3px] !border-[var(--line)] !bg-[var(--surface)] !text-[var(--ink)] !shadow-[4px_4px_0_0_var(--shadow)] !font-bold',
+          className:
+            '!rounded-xl !border !border-[var(--line)] !bg-[var(--surface)] !text-[var(--ink)] !shadow-[var(--shadow-elevated)] !text-sm !font-medium',
         }}
       />
     </div>

@@ -5,7 +5,7 @@ export function Spinner({ className }: { className?: string }) {
     <span
       role="status"
       aria-label="Loading"
-      className={cx('inline-block size-4 border-[3px] border-current border-r-transparent rounded-full animate-spin', className)}
+      className={cx('inline-block size-4 border-2 border-current border-r-transparent rounded-full animate-spin', className)}
     />
   );
 }

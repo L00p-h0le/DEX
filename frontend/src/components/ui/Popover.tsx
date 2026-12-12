@@ -41,8 +41,8 @@ export function Popover({ label, trigger, children, align = 'right', className }
         aria-controls={panelId}
         onClick={() => setOpen((o) => !o)}
         className={cx(
-          'size-10 grid place-items-center neo-border bg-surface hover:bg-surface-2 transition-colors',
-          open && 'bg-primary text-on-accent hover:bg-primary',
+          'size-9 rounded-xl grid place-items-center border border-line bg-surface text-muted hover:text-ink hover:bg-surface-2 hover:border-line-strong transition-colors cursor-pointer',
+          open && 'bg-primary-soft border-primary/40 text-primary hover:bg-primary-soft hover:text-primary',
         )}
       >
         {trigger}
@@ -53,7 +53,7 @@ export function Popover({ label, trigger, children, align = 'right', className }
           role="dialog"
           aria-label={label}
           className={cx(
-            'absolute top-full mt-2 z-30 w-[min(88vw,20rem)] bg-surface neo-border shadow-neo-lg p-4',
+            'absolute top-full mt-2 z-30 w-[min(88vw,20rem)] rounded-2xl bg-surface border border-line shadow-elevated p-4',
             align === 'right' ? 'right-0' : 'left-0',
             className,
           )}

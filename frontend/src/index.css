@@ -4,48 +4,61 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ------------------------------------------------------------------ tokens
-   Raw values live in CSS variables so light/dark is a single class swap.
-   Components only use the semantic Tailwind names below (bg-surface, border-line…). */
+   Precision Fintech palette with unified cool-slate neutrals and a single
+   Sapphire Blue brand accent across light and dark modes. */
 :root {
-  --bg: #f4f1ea;          /* warm paper */
-  --grid: #e4dfd3;
+  --bg: #f8fafc;
+  --grid: #e2e8f0;
   --surface: #ffffff;
-  --surface-2: #f6f4ee;
-  --ink: #141414;         /* text */
-  --muted: #5f5b52;
-  --line: #141414;        /* borders */
-  --shadow: #141414;      /* hard offset shadows */
+  --surface-2: #f1f5f9;
+  --ink: #0f172a;
+  --muted: #475569;
+  --line: #e2e8f0;
+  --line-strong: #cbd5e1;
 
-  --primary: #e2ff3b;     /* lime: primary actions */
-  --pink: #ff90e8;        /* Swap accent */
-  --chart-trade: #c2188f; /* chart mark for a trade; ≥3:1 on surface (validated) */
-  --series-1: #257de0;    /* chart series (dataviz palette, validated vs this surface) */
-  --series-2: #f47230;    /* < 3:1 on white: always paired with direct labels + dashes */
-  --cyan: #7df9ff;        /* Liquidity accent */
-  --orange: #ffb347;      /* Pools accent */
-  --violet: #c4b5fd;      /* Learn accent */
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-soft: rgb(37 99 235 / 0.08);
+  --on-accent: #ffffff;
+
+  --chart-trade: #0d9488;
+  --series-1: #2563eb;
+  --series-2: #d97706;
   --success: #16a34a;
-  --warning: #ea580c;
+  --warning: #d97706;
   --danger: #dc2626;
-  --on-accent: #141414;   /* text on any accent fill */
+
+  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04);
+  --shadow-card: 0 1px 3px rgb(15 23 42 / 0.05), 0 10px 24px -10px rgb(15 23 42 / 0.08);
+  --shadow-elevated: 0 4px 12px rgb(15 23 42 / 0.06), 0 24px 48px -16px rgb(37 99 235 / 0.12);
   color-scheme: light;
 }
 
 .dark {
-  --bg: #111111;
-  --grid: #1f1f1f;
-  --surface: #1b1b1b;
-  --surface-2: #242424;
-  --ink: #f2f0ea;
-  --muted: #a8a39a;
-  --line: #f2f0ea;
-  --shadow: #e2ff3b;
-  --chart-trade: #e04cc0;
-  --series-1: #338ced;
-  --series-2: #e76624;
-  --success: #4ade80;
-  --warning: #fb923c;
-  --danger: #f87171;
+  --bg: #090d16;
+  --grid: #1e293b;
+  --surface: #111827;
+  --surface-2: #1e293b;
+  --ink: #f8fafc;
+  --muted: #94a3b8;
+  --line: rgb(148 163 184 / 0.16);
+  --line-strong: rgb(148 163 184 / 0.28);
+
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-soft: rgb(59 130 246 / 0.14);
+  --on-accent: #ffffff;
+
+  --chart-trade: #2dd4bf;
+  --series-1: #3b82f6;
+  --series-2: #f59e0b;
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-card: 0 1px 3px rgb(0 0 0 / 0.35), 0 14px 32px -12px rgb(0 0 0 / 0.55);
+  --shadow-elevated: 0 0 0 1px rgb(255 255 255 / 0.05), 0 24px 56px -16px rgb(0 0 0 / 0.75);
   color-scheme: dark;
 }
 
@@ -56,50 +69,49 @@
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
   --color-primary: var(--primary);
-  --color-pink: var(--pink);
-  --color-cyan: var(--cyan);
-  --color-orange: var(--orange);
-  --color-violet: var(--violet);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-on-accent: var(--on-accent);
 
-  --shadow-neo-sm: 2px 2px 0 0 var(--shadow);
-  --shadow-neo: 4px 4px 0 0 var(--shadow);
-  --shadow-neo-lg: 8px 8px 0 0 var(--shadow);
+  --shadow-soft: var(--shadow-soft);
+  --shadow-card: var(--shadow-card);
+  --shadow-elevated: var(--shadow-elevated);
 }
 
 @theme {
-  --font-display: "Lexend", system-ui, sans-serif;
-  --font-sans: "Inter", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --radius-neo: 0px;
 }
 
 /* ------------------------------------------------------------------- base */
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     @apply bg-bg text-ink font-sans antialiased m-0;
-    background-image:
-      linear-gradient(to right, var(--grid) 1px, transparent 1px),
-      linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
-    background-size: 40px 40px;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
   h1, h2, h3, h4 {
-    @apply font-display font-extrabold tracking-tight;
+    @apply font-display font-bold tracking-tight text-ink;
   }
 
   :focus-visible {
-    outline: 3px solid var(--primary);
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
 
   ::selection {
     background: var(--primary);
-    color: #141414;
+    color: var(--on-accent);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -111,36 +123,20 @@
 }
 
 /* -------------------------------------------------------------- utilities */
-@utility neo-border {
-  border: 3px solid var(--line);
-}
-
-@utility neo-press {
-  transition: transform 80ms ease, box-shadow 80ms ease;
-  &:not(:disabled):hover {
-    transform: translate(-1px, -1px);
-    box-shadow: 5px 5px 0 0 var(--shadow);
-  }
-  &:not(:disabled):active {
-    transform: translate(3px, 3px);
-    box-shadow: 1px 1px 0 0 var(--shadow);
-  }
-}
-
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }
 
 /* Native <dialog> animation (Modal component) */
-dialog.neo-dialog[open] {
-  animation: dialog-in 140ms ease-out;
+dialog.app-dialog[open] {
+  animation: dialog-in 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-dialog.neo-dialog::backdrop {
-  background: rgb(0 0 0 / 0.45);
-  backdrop-filter: blur(2px);
+dialog.app-dialog::backdrop {
+  background: rgb(9 13 22 / 0.55);
+  backdrop-filter: blur(6px);
 }
 @keyframes dialog-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
   to { opacity: 1; transform: none; }
 }
 

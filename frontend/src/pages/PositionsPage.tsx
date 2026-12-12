@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
 import { useConnection } from 'wagmi';
+import { Plus } from '@phosphor-icons/react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Card } from '../components/ui/Card';
 import { ButtonLink } from '../components/ui/ButtonLink';
@@ -30,15 +31,16 @@ export function PositionsPage() {
         actions={
           account && (
             <ButtonLink to="/liquidity" variant="primary">
-              + New position
+              <Plus size={15} weight="bold" aria-hidden />
+              New position
             </ButtonLink>
           )
         }
       />
 
       {!account ? (
-        <Card accent="violet" elevation="lifted" className="max-w-lg">
-          <p className="m-0 mb-4 font-bold">Connect a wallet to see your liquidity positions.</p>
+        <Card variant="bezel" className="max-w-lg">
+          <p className="m-0 mb-4 font-semibold text-ink">Connect a wallet to see your liquidity positions.</p>
           <WalletButton />
         </Card>
       ) : isLoading ? (
@@ -47,11 +49,11 @@ export function PositionsPage() {
           <Skeleton className="h-48 w-full" />
         </div>
       ) : positions.length === 0 ? (
-        <Card accent="violet" elevation="lifted" className="max-w-lg">
-          <p className="m-0 mb-2 font-bold">No positions yet.</p>
+        <Card variant="bezel" className="max-w-lg">
+          <p className="m-0 mb-2 font-semibold text-ink">No positions yet.</p>
           <p className="m-0 mb-4 text-sm text-muted">
             Deposit both tokens of a pair to earn 0.3% of every trade routed through it.{' '}
-            <Link to="/faucet" className="underline font-bold text-ink">
+            <Link to="/faucet" className="font-semibold text-primary hover:underline">
               Need test tokens?
             </Link>
           </p>
@@ -74,8 +76,8 @@ export function PositionsPage() {
       )}
 
       {account && indexerEnabled && (
-        <Card elevation="raised" className="mt-8">
-          <h2 className="m-0 mb-3 text-lg uppercase">Your activity</h2>
+        <Card variant="default" className="mt-8">
+          <h2 className="m-0 mb-3 text-lg font-semibold">Your activity</h2>
           <AccountActivity account={account} rows={rows} explorer={deployment?.explorer} />
         </Card>
       )}
@@ -91,26 +93,26 @@ function PositionCard({ row }: { row: PoolRow }) {
   const shareNum = Number(row.shareBps) / 100;
 
   return (
-    <Card accent="violet" elevation="raised" className="flex flex-col gap-3">
-      <Link to={`/pools/${pool.address}`} className="flex items-center gap-2 no-underline text-ink hover:underline">
+    <Card variant="default" className="flex flex-col gap-4">
+      <Link to={`/pools/${pool.address}`} className="flex items-center gap-2.5 no-underline text-ink hover:text-primary transition-colors">
         <span className="flex -space-x-2">
           <TokenLogo symbol={token0.symbol} address={token0.address} />
           <TokenLogo symbol={token1.symbol} address={token1.address} />
         </span>
-        <h2 className="m-0 text-lg uppercase">
+        <h2 className="m-0 text-lg font-semibold">
           {token0.symbol}/{token1.symbol}
         </h2>
-        <span className="ml-auto font-display font-black text-xl tabular">{formatUsd(row.positionValue)}</span>
+        <span className="ml-auto font-display font-bold text-xl tabular text-ink">{formatUsd(row.positionValue)}</span>
       </Link>
 
       {/* share of pool as a single bar: one quantity, so no legend */}
       <div>
-        <div className="flex justify-between text-xs font-bold uppercase text-muted mb-1">
+        <div className="flex justify-between text-xs font-medium text-muted mb-1.5">
           <span>Pool share</span>
-          <span className="font-mono text-ink">{formatBps(row.shareBps)}</span>
+          <span className="font-mono text-ink font-semibold">{formatBps(row.shareBps)}</span>
         </div>
-        <div className="h-3 border-2 border-line bg-surface-2" role="presentation">
-          <div className="h-full bg-violet" style={{ width: `${Math.min(100, Math.max(shareNum, 0.5))}%` }} />
+        <div className="h-2 rounded-full bg-surface-2 overflow-hidden" role="presentation">
+          <div className="h-full bg-primary rounded-full transition-all duration-300" style={{ width: `${Math.min(100, Math.max(shareNum, 0.5))}%` }} />
         </div>
       </div>
 

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { formatUnits, type Address } from 'viem';
 import { useConnection } from 'wagmi';
 import { motion } from 'motion/react';
+import { ArrowsDownUp } from '@phosphor-icons/react';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Stepper, type Step } from '../components/ui/misc';
@@ -162,9 +163,9 @@ export function SwapPage() {
     <div className="max-w-lg mx-auto">
       <PageHeader eyebrow="Trade" title="Swap" description="Trade tokens against the constant-product pools." />
 
-      <Card accent="pink" elevation="lifted">
+      <Card variant="bezel">
         <div className="flex items-center justify-between mb-4">
-          <span className="text-sm font-bold uppercase text-muted">Slippage {slippageBps / 100}%</span>
+          <span className="text-xs font-medium text-muted">Slippage {slippageBps / 100}%</span>
           <SettingsPopover />
         </div>
 
@@ -186,11 +187,9 @@ export function SwapPage() {
               onClick={flip}
               animate={{ rotate: flips * 180 }}
               transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-              className="size-11 grid place-items-center bg-primary text-on-accent neo-border shadow-neo-sm cursor-pointer"
+              className="size-10 rounded-xl grid place-items-center bg-surface text-ink border border-line shadow-card hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden>
-                <path d="M12 4v16M5 13l7 7 7-7" />
-              </svg>
+              <ArrowsDownUp size={18} weight="bold" aria-hidden />
             </motion.button>
           </div>
 
@@ -221,17 +220,17 @@ export function SwapPage() {
               slippageBps={slippageBps}
             />
             {route && routeTokens.length === route.path.length && (
-              <div className="mt-2">
+              <div className="mt-2.5">
                 <button
                   type="button"
                   aria-expanded={showCurve}
                   onClick={() => setShowCurve((v) => !v)}
-                  className="text-xs font-bold uppercase underline"
+                  className="text-xs font-medium text-primary hover:underline cursor-pointer"
                 >
                   {showCurve ? 'Hide' : 'Show'} trade on the curve
                 </button>
                 {showCurve && (
-                  <div className="mt-3 neo-border bg-surface p-3">
+                  <div className="mt-3 rounded-xl border border-line bg-surface-2/30 p-3.5">
                     <RouteCurve route={route} tokens={routeTokens} />
                   </div>
                 )}
@@ -241,7 +240,7 @@ export function SwapPage() {
         )}
 
         {highImpact && quoteReady && (
-          <p role="alert" className="mt-3 mb-0 neo-border bg-danger/10 text-danger font-bold text-sm p-3">
+          <p role="alert" className="mt-3 mb-0 rounded-xl border border-danger/30 bg-danger/10 text-danger font-medium text-sm p-3.5">
             This trade moves the price by more than 5%. You will get noticeably less than the current rate.
           </p>
         )}

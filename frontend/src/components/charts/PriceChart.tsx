@@ -63,7 +63,7 @@ export function PriceChart({ points, from, to, twapWindow, twapLabel, unit }: Pr
   const xTicks = timeTicks(from, to, 4);
 
   if (last === undefined) {
-    return <p className="m-0 py-10 text-center text-sm font-bold text-muted">No trades in this range yet.</p>;
+    return <p className="m-0 py-10 text-center text-sm font-medium text-muted">No trades in this range yet.</p>;
   }
 
   // end labels: keep at least 14px apart
@@ -86,7 +86,7 @@ export function PriceChart({ points, from, to, twapWindow, twapLabel, unit }: Pr
 
   return (
     <figure className="m-0 relative">
-      <figcaption className="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-xs font-bold text-muted">
+      <figcaption className="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-xs font-medium text-muted">
         <span className="flex items-center gap-1.5">
           <svg width="18" height="6" aria-hidden><line x1="0" y1="3" x2="18" y2="3" stroke="var(--series-1)" strokeWidth="2" /></svg>
           Spot price
@@ -139,7 +139,7 @@ export function PriceChart({ points, from, to, twapWindow, twapLabel, unit }: Pr
 
         {hoverT !== undefined && hoverSpot !== undefined && (
           <g pointerEvents="none">
-            <line x1={sx(hoverT)} x2={sx(hoverT)} y1={M.top} y2={M.top + PH} stroke="var(--line)" opacity={0.35} />
+            <line x1={sx(hoverT)} x2={sx(hoverT)} y1={M.top} y2={M.top + PH} stroke="var(--line-strong)" opacity={0.75} />
             <circle cx={sx(hoverT)} cy={sy(hoverSpot)} r={4} fill="var(--series-1)" stroke="var(--surface)" strokeWidth={2} />
             {hoverTwap !== undefined && <circle cx={sx(hoverT)} cy={sy(hoverTwap)} r={4} fill="var(--series-2)" stroke="var(--surface)" strokeWidth={2} />}
           </g>
@@ -149,10 +149,10 @@ export function PriceChart({ points, from, to, twapWindow, twapLabel, unit }: Pr
       {hoverT !== undefined && hoverSpot !== undefined && (
         <div
           aria-hidden
-          className="absolute top-8 neo-border bg-surface px-2 py-1 font-mono text-xs shadow-neo-sm pointer-events-none whitespace-nowrap"
+          className="absolute top-8 rounded-lg border border-line bg-surface/95 backdrop-blur-md text-ink px-2.5 py-1.5 font-mono text-xs shadow-card pointer-events-none whitespace-nowrap"
           style={tipRight ? { right: `${100 - (sx(hoverT) / W) * 100}%` } : { left: `${(sx(hoverT) / W) * 100}%` }}
         >
-          <div className="font-sans font-bold text-muted">{formatTime(Math.round(hoverT))}</div>
+          <div className="font-sans font-semibold text-muted">{formatTime(Math.round(hoverT))}</div>
           <div>Spot {formatPrice(hoverSpot)}</div>
           {hoverTwap !== undefined && <div>TWAP {formatPrice(hoverTwap)}</div>}
         </div>

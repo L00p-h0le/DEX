@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { X } from '@phosphor-icons/react';
 import { cx } from '../../utils/cx';
 
 interface ModalProps {
@@ -38,23 +39,23 @@ export function Modal({ open, onClose, title, children, className }: ModalProps)
         if (e.target === ref.current) onClose();
       }}
       className={cx(
-        'neo-dialog bg-surface text-ink neo-border shadow-neo-lg p-0 m-auto w-[min(92vw,28rem)] max-h-[85vh]',
+        'app-dialog bg-surface text-ink border border-line rounded-2xl shadow-elevated p-0 m-auto w-[min(92vw,28rem)] max-h-[85vh]',
         className,
       )}
     >
       {open && (
         <div className="flex flex-col max-h-[85vh]">
-          <header className="flex items-center justify-between px-5 py-4 border-b-[3px] border-line">
-            <h2 id={titleId} className="text-xl uppercase m-0">
+          <header className="flex items-center justify-between px-5 py-4 border-b border-line">
+            <h2 id={titleId} className="text-lg font-semibold tracking-tight m-0">
               {title}
             </h2>
             <button
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="size-9 grid place-items-center neo-border bg-surface-2 hover:bg-primary hover:text-on-accent font-black"
+              className="size-8 rounded-lg grid place-items-center text-muted hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
             >
-              ✕
+              <X size={18} weight="bold" aria-hidden />
             </button>
           </header>
           <div className="overflow-y-auto">{children}</div>

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { erc20Abi, isAddress, type Address } from 'viem';
 import { useConnection, useReadContracts } from 'wagmi';
+import { MagnifyingGlass } from '@phosphor-icons/react';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/misc';
@@ -56,16 +57,19 @@ export function TokenSelectModal({ open, onClose, onSelect, otherSelected }: Pro
 
   return (
     <Modal open={open} onClose={onClose} title="Select a token">
-      <div className="p-4 border-b-[3px] border-line">
-        <input
-          autoFocus
-          type="text"
-          aria-label="Search tokens by name, symbol or address"
-          placeholder="Search name or paste address"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          className="w-full neo-border bg-surface-2 px-3 py-2 font-mono text-sm focus:outline-none focus:bg-surface"
-        />
+      <div className="p-4 border-b border-line">
+        <div className="relative flex items-center rounded-xl border border-line bg-surface-2 focus-within:border-primary focus-within:bg-surface transition-colors">
+          <MagnifyingGlass size={16} aria-hidden className="ml-3.5 text-muted shrink-0" />
+          <input
+            autoFocus
+            type="text"
+            aria-label="Search tokens by name, symbol or address"
+            placeholder="Search name or paste address"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            className="w-full bg-transparent px-3 py-2.5 font-mono text-sm text-ink focus:outline-none placeholder:text-muted/60"
+          />
+        </div>
         <div className="flex flex-wrap gap-2 mt-3">
           {tokens
             .filter((t) => !t.imported)
@@ -75,7 +79,7 @@ export function TokenSelectModal({ open, onClose, onSelect, otherSelected }: Pro
                 type="button"
                 disabled={t.address.toLowerCase() === otherSelected?.toLowerCase()}
                 onClick={() => choose(t.address)}
-                className="flex items-center gap-1.5 px-2 py-1 border-2 border-line bg-surface hover:bg-primary hover:text-on-accent text-sm font-bold disabled:opacity-40"
+                className="flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full border border-line bg-surface hover:border-primary/40 hover:bg-primary-soft text-xs font-semibold text-ink transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <TokenLogo symbol={t.symbol} address={t.address} size="sm" />
                 {t.symbol}
@@ -84,7 +88,7 @@ export function TokenSelectModal({ open, onClose, onSelect, otherSelected }: Pro
         </div>
       </div>
 
-      <ul className="divide-y-2 divide-line/15" aria-label="Tokens">
+      <ul className="m-0 p-2 list-none divide-y divide-line/40" aria-label="Tokens">
         {filtered.map((t) => {
           const isOther = t.address.toLowerCase() === otherSelected?.toLowerCase();
           const bal = balanceOf(t);
@@ -94,17 +98,20 @@ export function TokenSelectModal({ open, onClose, onSelect, otherSelected }: Pro
                 type="button"
                 disabled={isOther}
                 onClick={() => choose(t.address)}
-                className={cx('w-full flex items-center gap-3 px-5 py-3 text-left hover:bg-surface-2', isOther && 'opacity-40 cursor-not-allowed')}
+                className={cx(
+                  'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-colors cursor-pointer hover:bg-surface-2',
+                  isOther && 'opacity-40 cursor-not-allowed hover:bg-transparent',
+                )}
               >
                 <TokenLogo symbol={t.symbol} address={t.address} />
                 <span className="flex-1 min-w-0">
-                  <span className="flex items-center gap-2 font-bold">
+                  <span className="flex items-center gap-2 font-semibold text-sm text-ink">
                     {t.symbol}
                     {t.imported && <Badge tone="warning">Imported</Badge>}
                   </span>
                   <span className="block text-xs text-muted truncate">{t.name}</span>
                 </span>
-                {account && <span className="font-mono tabular text-sm">{formatAmount(bal, t.decimals)}</span>}
+                {account && <span className="font-mono tabular text-sm text-ink">{formatAmount(bal, t.decimals)}</span>}
               </button>
             </li>
           );
@@ -112,21 +119,21 @@ export function TokenSelectModal({ open, onClose, onSelect, otherSelected }: Pro
       </ul>
 
       {pasted && (
-        <div className="p-5">
-          {candidateLoading && <p className="text-sm font-bold">Reading token…</p>}
-          {candidateError && <p className="text-sm font-bold text-danger">That address is not an ERC-20 token on chain {chainId}.</p>}
+        <div className="p-4">
+          {candidateLoading && <p className="text-sm font-medium text-muted m-0">Reading token…</p>}
+          {candidateError && <p className="text-sm font-medium text-danger m-0">That address is not an ERC-20 token on chain {chainId}.</p>}
           {candidate && (
-            <div className="neo-border bg-surface-2 p-4">
+            <div className="rounded-xl border border-danger/30 bg-danger/10 p-4">
               <div className="flex items-center gap-3 mb-3">
                 <TokenLogo symbol={candidate.symbol} address={candidate.address} />
                 <div>
-                  <div className="font-bold">
+                  <div className="font-semibold text-ink">
                     {candidate.symbol} <span className="text-muted font-normal">· {candidate.name}</span>
                   </div>
-                  <div className="text-xs font-mono">{shortAddress(candidate.address)}</div>
+                  <div className="text-xs font-mono text-muted">{shortAddress(candidate.address)}</div>
                 </div>
               </div>
-              <p className="text-sm mb-3">
+              <p className="text-sm text-ink mb-3">
                 <Badge tone="danger">Unverified</Badge> This token isn&apos;t on the UNIDEX list. Anyone can create a token with any name,
                 including copies of real ones. Make sure this is the token you mean.
               </p>
@@ -145,7 +152,7 @@ export function TokenSelectModal({ open, onClose, onSelect, otherSelected }: Pro
         </div>
       )}
 
-      {!pasted && filtered.length === 0 && <p className="p-5 text-sm text-muted font-bold">No tokens match. Paste an address to import one.</p>}
+      {!pasted && filtered.length === 0 && <p className="p-5 text-sm text-muted font-medium m-0">No tokens match. Paste an address to import one.</p>}
     </Modal>
   );
 }

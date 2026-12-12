@@ -48,9 +48,9 @@ export function TradeSimulator({ reserve0, reserve1, symbol0, symbol1, initialPc
         />
 
         <label className="flex flex-col gap-2">
-          <span className="flex justify-between text-xs font-bold uppercase text-muted">
+          <span className="flex justify-between text-xs font-medium text-muted">
             <span>Trade size</span>
-            <span className="font-mono normal-case text-ink">
+            <span className="font-mono text-ink font-medium">
               {fmt(dx)} {sIn} · {pct}% of pool
             </span>
           </span>
@@ -61,11 +61,11 @@ export function TradeSimulator({ reserve0, reserve1, symbol0, symbol1, initialPc
             step={0.5}
             value={pct}
             onChange={(e) => setPct(Number(e.target.value))}
-            className="w-full accent-[var(--ink)]"
+            className="w-full accent-[var(--primary)] cursor-pointer"
           />
         </label>
 
-        <dl className="m-0 neo-border bg-surface px-4 py-2">
+        <dl className="m-0 rounded-xl border border-line bg-surface-2/40 px-4 py-2">
           <Row label="You'd receive">
             {fmt(dy)} {sOut}
           </Row>
@@ -76,7 +76,7 @@ export function TradeSimulator({ reserve0, reserve1, symbol0, symbol1, initialPc
             {fmt(exec)}
           </Row>
           <Row label="Price impact" hint="Δx·0.997 / (x + Δx·0.997), excluding the fee">
-            <span className={cx('font-bold', tone)}>{(impact * 100).toFixed(2)}%</span>
+            <span className={cx('font-semibold', tone)}>{(impact * 100).toFixed(2)}%</span>
           </Row>
           <Row label="LP fee">
             {fmt(dx * 0.003)} {sIn}
@@ -86,7 +86,7 @@ export function TradeSimulator({ reserve0, reserve1, symbol0, symbol1, initialPc
         <p className="m-0 font-mono text-xs leading-relaxed text-muted">
           Δy = y·Δx·0.997 / (x + Δx·0.997)
           <br />= {fmt(y)}·{fmt(dx)}·0.997 / ({fmt(x)} + {fmt(dxFee)})
-          <br />= <span className="text-ink font-bold">{fmt(dy)}</span>
+          <br />= <span className="text-ink font-semibold">{fmt(dy)}</span>
         </p>
       </div>
     </div>

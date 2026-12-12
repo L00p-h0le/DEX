@@ -141,7 +141,7 @@ export function CurveChart({ reserveIn: x, reserveOut: y, amountIn, amountOut, s
         {/* hover crosshair, snapped to the curve */}
         {hx !== undefined && hy !== undefined && hy <= yMax && (
           <g pointerEvents="none">
-            <line x1={sx(hx)} x2={sx(hx)} y1={M.top} y2={M.top + PH} stroke="var(--line)" strokeWidth={1} opacity={0.4} />
+            <line x1={sx(hx)} x2={sx(hx)} y1={M.top} y2={M.top + PH} stroke="var(--line-strong)" strokeWidth={1} opacity={0.7} />
             <circle cx={sx(hx)} cy={sy(hy)} r={4} fill="var(--ink)" stroke="var(--surface)" strokeWidth={2} />
           </g>
         )}
@@ -149,13 +149,13 @@ export function CurveChart({ reserveIn: x, reserveOut: y, amountIn, amountOut, s
         {/* points: surface ring keeps them legible on the line */}
         <circle cx={sx(x)} cy={sy(y)} r={6} fill="var(--ink)" stroke="var(--surface)" strokeWidth={2} />
         {/* "Now" sits up-left of its point, "After trade" down-right, so they never collide */}
-        <text x={sx(x) - 10} y={sy(y) - 10} textAnchor="end" className="fill-ink font-sans" fontSize={12} fontWeight={800} stroke="var(--surface)" strokeWidth={4} paintOrder="stroke">
+        <text x={sx(x) - 10} y={sy(y) - 10} textAnchor="end" className="fill-ink font-sans" fontSize={12} fontWeight={700} stroke="var(--surface)" strokeWidth={4} paintOrder="stroke">
           Now
         </text>
         {traded && (
           <>
-            <motion.circle initial={false} animate={{ cx: sx(x2), cy: sy(y2) }} r={6} fill="var(--chart-trade)" stroke="var(--line)" strokeWidth={2} />
-            <motion.text initial={false} animate={{ x: sx(x2) + 10, y: sy(y2) + 20 }} className="fill-ink font-sans" fontSize={12} fontWeight={800} stroke="var(--surface)" strokeWidth={4} paintOrder="stroke">
+            <motion.circle initial={false} animate={{ cx: sx(x2), cy: sy(y2) }} r={6} fill="var(--chart-trade)" stroke="var(--surface)" strokeWidth={2} />
+            <motion.text initial={false} animate={{ x: sx(x2) + 10, y: sy(y2) + 20 }} className="fill-ink font-sans" fontSize={12} fontWeight={700} stroke="var(--surface)" strokeWidth={4} paintOrder="stroke">
               After trade
             </motion.text>
           </>
@@ -166,7 +166,7 @@ export function CurveChart({ reserveIn: x, reserveOut: y, amountIn, amountOut, s
       <div aria-hidden>
         {hx !== undefined && hy !== undefined && hy <= yMax && (
           <div
-            className="absolute top-0 neo-border bg-surface text-ink px-2 py-1 font-mono text-xs whitespace-nowrap shadow-neo-sm pointer-events-none"
+            className="absolute top-0 rounded-lg border border-line bg-surface/95 backdrop-blur-md text-ink px-2.5 py-1.5 font-mono text-xs whitespace-nowrap shadow-card pointer-events-none"
             style={tipLeft ? { right: `${100 - (sx(hx) / W) * 100}%` } : { left: `${(sx(hx) / W) * 100}%` }}
           >
             x {precise(hx)} · y {precise(hy)}
@@ -175,7 +175,7 @@ export function CurveChart({ reserveIn: x, reserveOut: y, amountIn, amountOut, s
         )}
       </div>
 
-      <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-bold text-muted">
+      <figcaption className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-medium text-muted">
         <span className="flex items-center gap-1.5">
           <svg width="18" height="4" aria-hidden><line x1="0" y1="2" x2="18" y2="2" stroke="var(--muted)" strokeWidth="2" strokeDasharray="4 3" /></svg>
           Spot price (tangent)

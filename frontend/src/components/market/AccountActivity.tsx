@@ -1,4 +1,5 @@
 import { Link } from 'react-router';
+import { ArrowUpRight } from '@phosphor-icons/react';
 import type { PoolRow } from '../../hooks/usePoolStats';
 import { useAccountActivity, useChainNow, useIndexerStatus } from '../../hooks/useIndexer';
 import { formatAmount } from '../../utils/format';
@@ -17,7 +18,7 @@ export function AccountActivity({ account, rows, explorer }: { account: string; 
   if (!data?.length) return <p className="m-0 text-sm text-muted">No activity yet. Your swaps and liquidity changes will show up here.</p>;
 
   return (
-    <ol className="m-0 p-0 list-none divide-y divide-line/15">
+    <ol className="m-0 p-0 list-none divide-y divide-line/60">
       {data.map((a) => {
         const r = byPair.get(a.pair.toLowerCase());
         if (!r) return null;
@@ -36,19 +37,25 @@ export function AccountActivity({ account, rows, explorer }: { account: string; 
           text = `${formatAmount(BigInt(a.amount0), t0.decimals)} ${t0.symbol} + ${formatAmount(BigInt(a.amount1), t1.decimals)} ${t1.symbol}`;
         }
         return (
-          <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+          <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2.5 text-sm">
             <Badge tone={badge.tone} className="w-16 justify-center">
               {badge.text}
             </Badge>
-            <span className="font-mono tabular">{text}</span>
-            <Link to={`/pools/${r.pool.address}`} className="text-xs font-bold uppercase text-muted hover:text-ink">
+            <span className="font-mono tabular text-ink">{text}</span>
+            <Link to={`/pools/${r.pool.address}`} className="text-xs font-semibold text-muted hover:text-primary no-underline transition-colors">
               {t0.symbol}/{t1.symbol}
             </Link>
-            <span className="ml-auto flex gap-3 font-mono text-xs text-muted">
+            <span className="ml-auto flex items-center gap-3 font-mono text-xs text-muted">
               {ago(Number(a.timestamp), now)}
               {explorer && (
-                <a href={`${explorer}/tx/${a.txHash}`} target="_blank" rel="noreferrer" className="underline">
-                  tx↗
+                <a
+                  href={`${explorer}/tx/${a.txHash}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-0.5 text-primary hover:underline"
+                >
+                  tx
+                  <ArrowUpRight size={12} aria-hidden />
                 </a>
               )}
             </span>

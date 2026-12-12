@@ -17,6 +17,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
     "@reown/appkit": "^2.0.0",
     "@reown/appkit-adapter-wagmi": "^2.0.0",
     "@tailwindcss/vite": "^4.3.2",

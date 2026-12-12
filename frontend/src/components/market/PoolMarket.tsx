@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ArrowsLeftRight } from '@phosphor-icons/react';
 import { useDeployment } from '../../hooks/useDeployment';
 import { useCandles, useChainNow, useIndexerStatus, usePriceHistory, useRecentSwaps } from '../../hooks/useIndexer';
 import type { PoolRow } from '../../hooks/usePoolStats';
@@ -76,8 +77,8 @@ export function PoolMarket({ row }: { row: PoolRow }) {
 
   if (status.isError || status.data === false) {
     return (
-      <Card elevation="flat" className="bg-surface-2">
-        <p className="m-0 text-sm font-bold">Indexer offline: charts and trade history are unavailable. On-chain stats above are live.</p>
+      <Card variant="subtle">
+        <p className="m-0 text-sm font-medium text-muted">Indexer offline: charts and trade history are unavailable. On-chain stats above are live.</p>
       </Card>
     );
   }
@@ -92,12 +93,18 @@ export function PoolMarket({ row }: { row: PoolRow }) {
         <Stat label={`Trades (${range})`} value={candles.data ? String(trades) : undefined} />
       </div>
 
-      <Card accent="orange" elevation="lifted">
+      <Card variant="default">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <h2 className="m-0 text-xl uppercase">
-            {base.symbol} price{' '}
-            <button type="button" onClick={() => setFlip((f) => !f)} className="ml-1 text-sm font-bold underline normal-case" title="Flip base/quote">
-              in {quote.symbol} ⇄
+          <h2 className="m-0 text-lg font-semibold flex items-center gap-2">
+            <span>{base.symbol} price</span>
+            <button
+              type="button"
+              onClick={() => setFlip((f) => !f)}
+              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
+              title="Flip base/quote"
+            >
+              <span>in {quote.symbol}</span>
+              <ArrowsLeftRight size={13} aria-hidden />
             </button>
           </h2>
           <SegmentedControl
@@ -113,30 +120,30 @@ export function PoolMarket({ row }: { row: PoolRow }) {
           <PriceChart points={points} from={from} to={now} twapWindow={cfg.twap} twapLabel={cfg.twapLabel} unit={`${quote.symbol} per ${base.symbol}`} />
         )}
 
-        <h3 className="m-0 mt-6 mb-2 text-sm uppercase text-muted">Hourly volume</h3>
+        <h3 className="m-0 mt-6 mb-2 text-xs font-semibold text-muted">Hourly volume</h3>
         {candles.isLoading ? <Skeleton className="h-32 w-full" /> : <VolumeChart bars={bars} from={from} to={now} bucket={HOUR} formatValue={fmtValue} />}
 
         <details className="mt-4 text-sm">
-          <summary className="cursor-pointer font-bold">Data table</summary>
+          <summary className="cursor-pointer font-medium text-muted hover:text-ink transition-colors">Data table</summary>
           <div className="overflow-x-auto max-h-64 mt-2">
             <table className="w-full border-collapse font-mono text-xs">
               <thead>
-                <tr className="text-left text-muted border-b-2 border-line">
-                  <th scope="col" className="py-1 pr-3">Hour</th>
-                  <th scope="col" className="py-1 pr-3 text-right">Open</th>
-                  <th scope="col" className="py-1 pr-3 text-right">Close</th>
-                  <th scope="col" className="py-1 pr-3 text-right">Volume</th>
-                  <th scope="col" className="py-1 text-right">Trades</th>
+                <tr className="text-left text-muted border-b border-line">
+                  <th scope="col" className="py-2 pr-3 font-medium">Hour</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-medium">Open</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-medium">Close</th>
+                  <th scope="col" className="py-2 pr-3 text-right font-medium">Volume</th>
+                  <th scope="col" className="py-2 text-right font-medium">Trades</th>
                 </tr>
               </thead>
               <tbody>
                 {[...(candles.data ?? [])].reverse().map((c) => (
-                  <tr key={c.bucket} className="border-b border-line/10">
-                    <td className="py-1 pr-3 whitespace-nowrap">{formatTime(Number(c.bucket))}</td>
-                    <td className="py-1 pr-3 text-right">{formatPrice(invert ? 1 / c.open : c.open)}</td>
-                    <td className="py-1 pr-3 text-right">{formatPrice(invert ? 1 / c.close : c.close)}</td>
-                    <td className="py-1 pr-3 text-right">{fmtValue(bars.find((b) => b.t === Number(c.bucket))?.value ?? 0)}</td>
-                    <td className="py-1 text-right">{c.swapCount}</td>
+                  <tr key={c.bucket} className="border-b border-line/50 last:border-b-0">
+                    <td className="py-1.5 pr-3 whitespace-nowrap">{formatTime(Number(c.bucket))}</td>
+                    <td className="py-1.5 pr-3 text-right">{formatPrice(invert ? 1 / c.open : c.open)}</td>
+                    <td className="py-1.5 pr-3 text-right">{formatPrice(invert ? 1 / c.close : c.close)}</td>
+                    <td className="py-1.5 pr-3 text-right">{fmtValue(bars.find((b) => b.t === Number(c.bucket))?.value ?? 0)}</td>
+                    <td className="py-1.5 text-right">{c.swapCount}</td>
                   </tr>
                 ))}
               </tbody>
@@ -146,8 +153,8 @@ export function PoolMarket({ row }: { row: PoolRow }) {
       </Card>
 
       <div className={oracle ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_24rem] items-start' : ''}>
-        <Card elevation="raised">
-          <h2 className="m-0 mb-3 text-lg uppercase">Recent trades</h2>
+        <Card variant="default">
+          <h2 className="m-0 mb-3 text-lg font-semibold">Recent trades</h2>
           {swaps.isLoading ? (
             <Skeleton className="h-40 w-full" />
           ) : (
@@ -155,8 +162,8 @@ export function PoolMarket({ row }: { row: PoolRow }) {
           )}
         </Card>
         {oracle && (
-          <Card elevation="raised" accent="violet">
-            <h2 className="m-0 mb-3 text-lg uppercase">TWAP oracle</h2>
+          <Card variant="default">
+            <h2 className="m-0 mb-3 text-lg font-semibold">TWAP oracle</h2>
             <OraclePanel
               oracle={oracle}
               token0={token0}

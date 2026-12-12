@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { Plus } from '@phosphor-icons/react';
 import { PageHeader } from '../components/layout/PageHeader';
 import { Card } from '../components/ui/Card';
 import { ButtonLink } from '../components/ui/ButtonLink';
@@ -47,7 +48,8 @@ export function PoolsPage() {
         description="Every pair the factory has deployed, read live from the chain. Click a pool for its curve and your position."
         actions={
           <ButtonLink to="/liquidity" variant="primary">
-            + New position
+            <Plus size={15} weight="bold" aria-hidden />
+            New position
           </ButtonLink>
         }
       />
@@ -62,37 +64,37 @@ export function PoolsPage() {
         )}
       </div>
 
-      <Card accent="orange" elevation="lifted" padded={false} className="overflow-hidden">
+      <Card variant="default" padded={false} className="overflow-hidden">
         {isLoading ? (
-          <div className="p-6 flex flex-col gap-3 pt-8">
+          <div className="p-6 flex flex-col gap-3">
             {[0, 1, 2].map((i) => (
               <Skeleton key={i} className="h-10 w-full" />
             ))}
           </div>
         ) : isEmpty || rows.length === 0 ? (
-          <div className="p-8 pt-10 text-center">
-            <p className="m-0 mb-4 font-bold">No pools yet.</p>
+          <div className="p-10 text-center">
+            <p className="m-0 mb-4 font-semibold text-ink">No pools yet.</p>
             <ButtonLink to="/liquidity" variant="primary">
               Create the first pool
             </ButtonLink>
           </div>
         ) : (
-          <div className="overflow-x-auto pt-3">
+          <div className="overflow-x-auto">
             <table className="w-full border-collapse text-sm">
               <caption className="sr-only">Liquidity pools</caption>
               <thead>
-                <tr className="text-left text-xs uppercase text-muted border-b-[3px] border-line">
-                  <th scope="col" className="px-4 sm:px-6 py-3">Pool</th>
-                  <th scope="col" className="px-4 py-3 text-right hidden sm:table-cell">Reserves</th>
-                  <th scope="col" className="px-4 py-3 text-right">TVL</th>
-                  {indexerEnabled && <th scope="col" className="px-4 py-3 text-right hidden lg:table-cell">Volume 24h</th>}
+                <tr className="text-left text-xs font-medium text-muted border-b border-line bg-surface-2/40">
+                  <th scope="col" className="px-4 sm:px-6 py-3.5 font-medium">Pool</th>
+                  <th scope="col" className="px-4 py-3.5 text-right font-medium hidden sm:table-cell">Reserves</th>
+                  <th scope="col" className="px-4 py-3.5 text-right font-medium">TVL</th>
+                  {indexerEnabled && <th scope="col" className="px-4 py-3.5 text-right font-medium hidden lg:table-cell">Volume 24h</th>}
                   {indexerEnabled && (
-                    <th scope="col" className="px-4 py-3 text-right hidden lg:table-cell" title="24h fees annualised over TVL">
+                    <th scope="col" className="px-4 py-3.5 text-right font-medium hidden lg:table-cell" title="24h fees annualised over TVL">
                       Fee APR
                     </th>
                   )}
-                  <th scope="col" className="px-4 py-3 text-right hidden md:table-cell">Your share</th>
-                  <th scope="col" className="px-4 sm:px-6 py-3 hidden sm:table-cell"><span className="sr-only">Actions</span></th>
+                  <th scope="col" className="px-4 py-3.5 text-right font-medium hidden md:table-cell">Your share</th>
+                  <th scope="col" className="px-4 sm:px-6 py-3.5 hidden sm:table-cell"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -125,26 +127,26 @@ function PoolTableRow({ row, volume24h }: { row: PoolRow; volume24h?: number }) 
   return (
     <tr
       onClick={() => navigate(href)}
-      className="border-b-2 border-line/15 last:border-b-0 hover:bg-surface-2 cursor-pointer"
+      className="border-b border-line/60 last:border-b-0 hover:bg-surface-2/60 transition-colors cursor-pointer"
     >
-      <th scope="row" className="px-4 sm:px-6 py-3 text-left font-normal">
-        <Link to={href} onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 no-underline text-ink">
+      <th scope="row" className="px-4 sm:px-6 py-3.5 text-left font-normal">
+        <Link to={href} onClick={(e) => e.stopPropagation()} className="flex items-center gap-2.5 no-underline text-ink">
           <span className="flex -space-x-2">
             <TokenLogo symbol={token0.symbol} address={token0.address} />
             <TokenLogo symbol={token1.symbol} address={token1.address} />
           </span>
-          <span className="font-display font-bold uppercase whitespace-nowrap">
+          <span className="font-display font-semibold whitespace-nowrap">
             {token0.symbol}/{token1.symbol}
           </span>
           {row.pool.lpBalance > 0n && <Badge tone="accent">LP</Badge>}
         </Link>
       </th>
-      <td className="px-4 py-3 text-right font-mono tabular whitespace-nowrap hidden sm:table-cell">
+      <td className="px-4 py-3.5 text-right font-mono tabular text-xs text-muted whitespace-nowrap hidden sm:table-cell">
         {amt(row.amount0)} {token0.symbol}
         <br />
         {amt(row.amount1)} {token1.symbol}
       </td>
-      <td className="px-4 py-3 text-right font-mono tabular font-bold">{formatUsd(row.tvl)}</td>
+      <td className="px-4 py-3.5 text-right font-mono tabular font-semibold text-ink">{formatUsd(row.tvl)}</td>
       {indexerEnabled && <td className="px-4 py-3 text-right font-mono tabular hidden lg:table-cell">{formatUsd(volume24h)}</td>}
       {indexerEnabled && (
         <td className="px-4 py-3 text-right font-mono tabular hidden lg:table-cell">

@@ -29,7 +29,7 @@ export function VolumeChart({ bars, from, to, bucket, formatValue }: Props) {
   const [hover, setHover] = useState<number>();
 
   const max = Math.max(...bars.map((b) => b.value), 0);
-  if (!bars.length || max === 0) return <p className="m-0 py-6 text-center text-sm font-bold text-muted">No volume in this range.</p>;
+  if (!bars.length || max === 0) return <p className="m-0 py-6 text-center text-sm font-medium text-muted">No volume in this range.</p>;
 
   const sx = (t: number) => M.left + ((t - from) / (to - from)) * PW;
   const sy = (v: number) => M.top + PH - (v / max) * PH;
@@ -86,10 +86,10 @@ export function VolumeChart({ bars, from, to, bucket, formatValue }: Props) {
       {hb && (
         <div
           aria-hidden
-          className="absolute top-0 neo-border bg-surface px-2 py-1 font-mono text-xs shadow-neo-sm pointer-events-none whitespace-nowrap"
+          className="absolute top-0 rounded-lg border border-line bg-surface/95 backdrop-blur-md text-ink px-2.5 py-1.5 font-mono text-xs shadow-card pointer-events-none whitespace-nowrap"
           style={sx(hb.t) > W * 0.6 ? { right: `${100 - (sx(hb.t) / W) * 100}%` } : { left: `${(sx(hb.t) / W) * 100}%` }}
         >
-          <div className="font-sans font-bold text-muted">{formatTime(hb.t)}</div>
+          <div className="font-sans font-semibold text-muted">{formatTime(hb.t)}</div>
           <div>
             {formatValue(hb.value)} · {hb.trades} trade{hb.trades === 1 ? '' : 's'}
           </div>

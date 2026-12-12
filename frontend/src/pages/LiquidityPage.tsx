@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { formatUnits, parseSignature, type Address, type Hex } from 'viem';
 import { useConnection, useReadContract, useSignTypedData } from 'wagmi';
 import { toast } from 'react-hot-toast';
+import { Plus } from '@phosphor-icons/react';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge, Row, SegmentedControl, Skeleton, Stepper, type Step } from '../components/ui/misc';
@@ -65,11 +66,11 @@ export function LiquidityPage() {
       />
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
-        <Card accent="cyan" elevation="lifted" className="max-w-xl w-full">
+        <Card variant="bezel" className="max-w-xl w-full">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div className="flex items-center gap-2">
               <TokenPicker token={tA} onChange={selectA} otherToken={bAddr} label="Token A" />
-              <span aria-hidden className="font-black text-xl">+</span>
+              <Plus size={16} weight="bold" aria-hidden className="text-muted" />
               <TokenPicker token={tB} onChange={selectB} otherToken={aAddr} label="Token B" />
             </div>
             <SettingsPopover />
@@ -105,8 +106,8 @@ export function LiquidityPage() {
 function PoolOverview({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; pair: PairState; lpBalance?: bigint }) {
   if (!tA || !tB) {
     return (
-      <Card elevation="flat" className="bg-surface-2">
-        <p className="m-0 font-bold">Pick two tokens to see the pool.</p>
+      <Card variant="subtle">
+        <p className="m-0 text-sm font-medium text-muted">Pick two tokens to see the pool.</p>
       </Card>
     );
   }
@@ -120,13 +121,13 @@ function PoolOverview({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; pai
   const ownedB = has && lpBalance ? (lpBalance * pair.reserveB!) / pair.totalSupply! : undefined;
 
   return (
-    <Card elevation="raised" className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
+    <Card variant="default" className="flex flex-col gap-4">
+      <div className="flex items-center gap-2.5">
         <span className="flex -space-x-2">
           <TokenLogo symbol={tA.symbol} address={tA.address} />
           <TokenLogo symbol={tB.symbol} address={tB.address} />
         </span>
-        <h2 className="m-0 text-lg uppercase">
+        <h2 className="m-0 text-lg font-semibold">
           {tA.symbol}/{tB.symbol}
         </h2>
         {pair.notCreated && <Badge tone="warning">New pool</Badge>}
@@ -135,7 +136,7 @@ function PoolOverview({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; pai
       {pair.isLoading ? (
         <Skeleton className="h-24 w-full" />
       ) : pair.notCreated ? (
-        <p className="m-0 text-sm">This pool doesn&apos;t exist yet. Adding liquidity will create it.</p>
+        <p className="m-0 text-sm text-muted">This pool doesn&apos;t exist yet. Adding liquidity will create it.</p>
       ) : (
         <dl className="m-0">
           <Row label={`${tA.symbol} pooled`}>{formatAmount(pair.reserveA, tA.decimals)}</Row>
@@ -148,8 +149,8 @@ function PoolOverview({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; pai
       )}
 
       {!!lpBalance && lpBalance > 0n && (
-        <div className="neo-border bg-cyan/30 p-3">
-          <p className="m-0 mb-1 text-xs font-bold uppercase">Your position</p>
+        <div className="rounded-xl border border-primary/20 bg-primary-soft p-3.5">
+          <p className="m-0 mb-1.5 text-xs font-semibold text-primary">Your position</p>
           <dl className="m-0">
             <Row label="LP tokens">{formatAmount(lpBalance, LP_DECIMALS, 6)}</Row>
             <Row label="Pool share">{share !== undefined ? formatBps(share) : '—'}</Row>
@@ -294,7 +295,9 @@ function AddLiquidity({
         otherToken={tB?.address}
         balance={balanceA}
       />
-      <div aria-hidden className="text-center font-black text-2xl leading-none">+</div>
+      <div aria-hidden className="flex justify-center py-0.5 text-muted">
+        <Plus size={16} weight="bold" />
+      </div>
       <TokenAmountInput
         label="Deposit B"
         amount={displayB}
@@ -309,14 +312,14 @@ function AddLiquidity({
       />
 
       {tA && tB && !hasLiquidity && !pair.isLoading && (
-        <p className="m-0 neo-border bg-primary text-on-accent p-3 text-sm font-bold">
+        <p className="m-0 rounded-xl border border-warning/30 bg-warning/10 text-ink p-3.5 text-sm">
           You are the first liquidity provider. The ratio you deposit sets the starting price, and arbitrageurs will trade against a
           mispriced pool at your expense.
         </p>
       )}
 
       {tA && tB && amountA && amountB && estimatedLP > 0n && (
-        <dl className="m-0 neo-border bg-surface-2 px-4 py-2">
+        <dl className="m-0 rounded-xl border border-line bg-surface-2/40 px-4 py-2">
           <Row label="LP tokens (est.)">{formatAmount(estimatedLP, LP_DECIMALS, 6)}</Row>
           <Row label="Share of pool">{formatBps(shareBps)}</Row>
           <Row label="Min deposited" hint={`Reverts if the pool ratio moves more than ${slippageBps / 100}% before your transaction lands.`}>
@@ -465,10 +468,10 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="neo-border bg-surface p-4">
-        <div className="flex justify-between items-center mb-2 text-xs font-bold uppercase text-muted">
+      <div className="rounded-xl border border-line bg-surface-2/65 focus-within:border-primary focus-within:bg-surface transition-colors p-4">
+        <div className="flex justify-between items-center mb-2 text-xs font-medium text-muted">
           <label htmlFor="lp-amount">LP tokens to burn</label>
-          <span className="font-mono normal-case">Balance: {formatAmount(lpBalance, LP_DECIMALS, 6)}</span>
+          <span className="font-mono">Balance: {formatAmount(lpBalance, LP_DECIMALS, 6)}</span>
         </div>
         <input
           id="lp-amount"
@@ -481,7 +484,7 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
             const v = sanitizeAmountInput(e.target.value);
             if (v !== null) setLiquidity(v);
           }}
-          className="w-full bg-transparent font-display font-extrabold text-3xl tabular focus:outline-none placeholder:text-muted/50"
+          className="w-full bg-transparent font-display font-bold tracking-tight text-3xl tabular text-ink focus:outline-none placeholder:text-muted/40"
         />
         <input
           type="range"
@@ -492,16 +495,16 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
           disabled={!lpBalance}
           aria-label="Percent of your liquidity"
           onChange={(e) => setPercent(Number(e.target.value))}
-          className="w-full mt-3 accent-[var(--ink)]"
+          className="w-full mt-3 accent-[var(--primary)] cursor-pointer"
         />
-        <div className="flex gap-2 mt-2">
+        <div className="flex gap-2 mt-2.5">
           {[25, 50, 75, 100].map((p) => (
             <button
               key={p}
               type="button"
               disabled={!lpBalance}
               onClick={() => setPercent(p)}
-              className="flex-1 py-1 border-2 border-line bg-surface-2 text-xs font-bold hover:bg-cyan hover:text-on-accent disabled:opacity-50"
+              className="flex-1 py-1.5 rounded-lg border border-line bg-surface text-xs font-semibold text-ink hover:border-primary/40 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {p === 100 ? 'MAX' : `${p}%`}
             </button>
@@ -510,13 +513,13 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
       </div>
 
       {tA && tB && canEstimate && (
-        <dl className="m-0 neo-border bg-surface-2 px-4 py-2">
+        <dl className="m-0 rounded-xl border border-line bg-surface-2/40 px-4 py-2">
           <Row label="You receive (est.)">
-            <span className="flex flex-col items-end">
-              <span className="flex items-center gap-1">
+            <span className="flex flex-col items-end gap-0.5">
+              <span className="flex items-center gap-1.5">
                 {formatAmount(estA, tA.decimals)} <TokenLogo symbol={tA.symbol} address={tA.address} size="sm" /> {tA.symbol}
               </span>
-              <span className="flex items-center gap-1">
+              <span className="flex items-center gap-1.5">
                 {formatAmount(estB, tB.decimals)} <TokenLogo symbol={tB.symbol} address={tB.address} size="sm" /> {tB.symbol}
               </span>
             </span>
@@ -544,14 +547,14 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
             {useApproveFlow ? (
               <>
                 Using an on-chain approval.{' '}
-                <button type="button" className="underline font-bold text-ink" onClick={() => setUseApproveFlow(false)}>
+                <button type="button" className="font-semibold text-primary hover:underline cursor-pointer" onClick={() => setUseApproveFlow(false)}>
                   Sign a permit instead
                 </button>
               </>
             ) : (
               <>
                 A permit is an off-chain EIP-2612 signature, so removal takes one transaction instead of two. Wallet can&apos;t sign it?{' '}
-                <button type="button" className="underline font-bold text-ink" onClick={() => setUseApproveFlow(true)}>
+                <button type="button" className="font-semibold text-primary hover:underline cursor-pointer" onClick={() => setUseApproveFlow(true)}>
                   Approve on-chain
                 </button>
               </>
