@@ -1,255 +1,217 @@
-import { useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { formatUnits, type Address } from 'viem';
-import { useConnection } from 'wagmi';
-import { motion } from 'motion/react';
-import { ArrowsDownUp } from '@phosphor-icons/react';
-import { Card } from '../components/ui/Card';
+import { useReducedMotion } from 'motion/react';
+import { ArrowRight, ArrowUp, ArrowUpRight } from '@phosphor-icons/react';
+import { SwapCard, type SwapActivity } from '../components/swap/SwapCard';
 import { Button } from '../components/ui/Button';
-import { Stepper, type Step } from '../components/ui/misc';
-import { PageHeader } from '../components/layout/PageHeader';
-import { TokenAmountInput } from '../components/token/TokenAmountInput';
-import { SettingsPopover } from '../components/SettingsPopover';
-import { SwapDetails } from '../components/SwapDetails';
-import { RouteCurve } from '../components/RouteCurve';
-import { WalletButton } from '../components/wallet/WalletButton';
-import { ROUTER_ABI } from '../constants/abi';
-import { useDeployment } from '../hooks/useDeployment';
-import { useToken } from '../hooks/useToken';
-import { useTokenList } from '../hooks/useTokenList';
-import { usePools } from '../hooks/usePools';
-import { useTokenMap } from '../hooks/useTokenMap';
-import { useAmountsOut } from '../hooks/useRouter';
-import { useAllowance, useApprove, useTokenBalance } from '../hooks/useERC20';
-import { useTx } from '../hooks/useTx';
-import { useDebounced } from '../hooks/useDebounced';
-import { useDeadline, useSettings } from '../hooks/useSettings';
-import { applySlippage } from '../utils/amm';
-import { bestRoute, findPaths, routeImpactBps, routeMidPrice } from '../utils/routing';
-import type { Token } from '../config/deployments';
-import { parseAmount, trimDecimals } from '../utils/format';
+import { ButtonLink } from '../components/ui/ButtonLink';
+import { Stat } from '../components/ui/misc';
+import { cx } from '../utils/cx';
+import { scene, type SectionId } from '../components/landing/scene';
+import { tunerEnabled, useShaderSettings } from '../components/landing/settings';
+import { usePoolStats } from '../hooks/usePoolStats';
+import { useVolume24h } from '../hooks/useVolume24h';
+import { indexerEnabled } from '../hooks/useIndexer';
+import { formatUsd } from '../utils/format';
 
+const REPO = 'https://github.com/L00p-h0le/DEX';
+
+// the dot field (WebGL engine, artwork sampling) loads after the page, so the hero card is usable first
+const DotBackdrop = lazy(() => import('../components/landing/DotBackdrop'));
+// the settings panel is for the site owner only (dev, or ?tune): never in visitors' bundles' critical path
+const ShaderTuner = lazy(() => import('../components/landing/ShaderTuner'));
+
+const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
+
+/**
+ * The swap page, and the site's front page. The swap card sits in front of a fixed dot field
+ * (the hands reach for each other around it); below it, each section is marked with
+ * `data-dot-section` and the dots morph into that section's shape as it scrolls in (see
+ * components/landing/scene.ts). Feature sections are tall with a sticky inner panel, so the
+ * text holds still while the shape forms and animates.
+ */
 export function SwapPage() {
-  const { address: account } = useConnection();
-  const { deployment, isWrongNetwork } = useDeployment();
-  const { slippageBps } = useSettings();
-  const newDeadline = useDeadline();
-  const { resolve, toParam } = useTokenList();
-
-  // Token pair lives in the URL: /swap?in=USDC&out=WETH (shareable, survives reload)
-  const [params, setParams] = useSearchParams();
-  const tokenInAddr = resolve(params.get('in'));
-  const tokenOutAddr = resolve(params.get('out'));
-  const setPair = (inAddr?: string, outAddr?: string) => {
-    const next = new URLSearchParams();
-    const i = toParam(inAddr);
-    const o = toParam(outAddr);
-    if (i) next.set('in', i);
-    if (o) next.set('out', o);
-    setParams(next, { replace: true });
+  const reducedMotion = !!useReducedMotion();
+  const [, setParams] = useSearchParams();
+  const onActivity = useCallback((a: SwapActivity) => {
+    scene.flowTarget = a === 'quoted' ? 1 : a === 'quoting' ? 0.4 : 0;
+  }, []);
+  const tryMultiHop = () => {
+    setParams({ in: 'USDC', out: 'WBTC' }, { replace: true });
+    toTop();
   };
-
-  const [amountIn, setAmountIn] = useState('');
-  const [flips, setFlips] = useState(0);
-  const [approvedToken, setApprovedToken] = useState<string>();
-  const [showCurve, setShowCurve] = useState(false);
-
-  const { token: inToken } = useToken(tokenInAddr);
-  const { token: outToken } = useToken(tokenOutAddr);
-
-  // Quote only once typing settles; the swap must use exactly the amount that was quoted.
-  const debouncedAmountIn = useDebounced(amountIn);
-  const isTyping = debouncedAmountIn !== amountIn;
-  const parsedIn = inToken ? parseAmount(debouncedAmountIn, inToken.decimals) : undefined;
-
-  // Routing: every path through the pool graph (≤3 hops), best output wins. Picked locally from
-  // live reserves, then the exact output is confirmed on-chain with router.getAmountsOut(path).
-  const { pools, isLoading: poolsLoading } = usePools();
-  const tokenMap = useTokenMap(useMemo(() => pools.flatMap((p) => [p.token0, p.token1]), [pools]));
-  const candidates = useMemo(
-    () => (inToken && outToken ? findPaths(pools, inToken.address, outToken.address) : []),
-    [pools, inToken, outToken],
-  );
-  const route = useMemo(
-    () => (inToken && outToken && parsedIn ? bestRoute(pools, inToken.address, outToken.address, parsedIn) : undefined),
-    [pools, inToken, outToken, parsedIn],
-  );
-  const noRoute = !!inToken && !!outToken && !poolsLoading && pools.length > 0 && candidates.length === 0;
-  const path = route?.path as Address[] | undefined;
-  const { data: amounts, isError: quoteFailed, isFetching: isQuoting } = useAmountsOut(parsedIn, path);
-  const amountOut = amounts?.[amounts.length - 1];
-  const routeTokens = (route?.path.map((a) => tokenMap.get(a)) ?? []).filter((t): t is Token => !!t);
-  const { data: balanceIn } = useTokenBalance(inToken?.address, account);
-  const { data: balanceOut } = useTokenBalance(outToken?.address, account);
-  const { data: allowance } = useAllowance(inToken?.address, account, deployment?.router);
-
-  const { approve, isBusy: isApproving } = useApprove();
-  const swapTx = useTx();
-
-  const impactBps = route ? routeImpactBps(route) : undefined;
-  const minOut = amountOut !== undefined ? applySlippage(amountOut, slippageBps) : undefined;
-  const midPrice = route ? routeMidPrice(route, tokenMap.decimalsOf) : undefined;
-
-  const selectIn = (addr: Address) => (addr === tokenOutAddr ? setPair(addr, tokenInAddr) : setPair(addr, tokenOutAddr));
-  const selectOut = (addr: Address) => (addr === tokenInAddr ? setPair(tokenOutAddr, addr) : setPair(tokenInAddr, addr));
-  const flip = () => {
-    setPair(tokenOutAddr, tokenInAddr);
-    if (amountOut !== undefined && outToken) setAmountIn(formatUnits(amountOut, outToken.decimals));
-    setFlips((f) => f + 1);
-  };
-
-  const handleApprove = async () => {
-    if (!inToken || !deployment || !parsedIn) return;
-    const receipt = await approve(inToken.address, deployment.router, parsedIn, inToken.symbol);
-    if (receipt) setApprovedToken(inToken.address);
-  };
-
-  const handleSwap = async () => {
-    if (!deployment || !account || !path || !parsedIn || minOut === undefined || !inToken || !outToken) return;
-    const receipt = await swapTx.run(`Swap ${inToken.symbol} for ${outToken.symbol}`, () =>
-      swapTx.writeContractAsync({
-        address: deployment.router,
-        abi: ROUTER_ABI,
-        functionName: 'swapExactTokensForTokens',
-        args: [parsedIn, minOut, path as Address[], account, newDeadline()],
-      }),
-    );
-    if (receipt) {
-      setAmountIn('');
-      setApprovedToken(undefined);
-    }
-  };
-
-  const needsApproval = allowance !== undefined && parsedIn !== undefined && allowance < parsedIn;
-  const showSteps = !!inToken && (needsApproval || approvedToken === inToken.address);
-  const steps: Step[] = inToken
-    ? [
-        { label: `Approve ${inToken.symbol}`, state: needsApproval ? 'active' : 'done' },
-        { label: 'Swap', state: needsApproval ? 'todo' : 'active' },
-      ]
-    : [];
-
-  const highImpact = impactBps !== undefined && impactBps >= 500n;
-  const quoteReady = !!inToken && !!outToken && amountOut !== undefined && amountOut > 0n && parsedIn !== undefined && !isTyping;
-
-  const action = (() => {
-    if (!account) return <WalletButton fullWidth size="lg" />;
-    const disabled = (label: string) => (
-      <Button fullWidth size="lg" variant="secondary" disabled>
-        {label}
-      </Button>
-    );
-    if (isWrongNetwork || !deployment) return disabled('Unsupported network');
-    if (!inToken || !outToken) return disabled('Select a token');
-    if (noRoute) return disabled('No route between these tokens');
-    if (!amountIn || parsedIn === 0n) return disabled('Enter an amount');
-    if (isTyping || (isQuoting && !amounts)) return disabled('Fetching best price…');
-    if (quoteFailed || amountOut === undefined || amountOut === 0n) return disabled('Insufficient liquidity');
-    if (balanceIn !== undefined && parsedIn !== undefined && parsedIn > balanceIn) return disabled(`Insufficient ${inToken.symbol}`);
-    if (needsApproval)
-      return (
-        <Button fullWidth size="lg" loading={isApproving} onClick={handleApprove}>
-          Approve {inToken.symbol}
-        </Button>
-      );
-    return (
-      <Button fullWidth size="lg" variant={highImpact ? 'danger' : 'primary'} loading={swapTx.isBusy} onClick={handleSwap}>
-        {highImpact ? 'Swap anyway: high price impact' : 'Swap'}
-      </Button>
-    );
-  })();
 
   return (
-    <div className="max-w-lg mx-auto">
-      <PageHeader eyebrow="Trade" title="Swap" description="Trade tokens against the constant-product pools." />
+    <div className="relative">
+      <Suspense fallback={null}>
+        <DotBackdrop reducedMotion={reducedMotion} />
+        {tunerEnabled && <ShaderTuner />}
+      </Suspense>
 
-      <Card variant="bezel">
-        <div className="flex items-center justify-between mb-4">
-          <span className="text-xs font-medium text-muted">Slippage {slippageBps / 100}%</span>
-          <SettingsPopover />
+      {/* 1 · Hero: the swap card sits in the gap between the hands */}
+      <section data-dot-section="hands" aria-labelledby="hero-title" className="min-h-[calc(100dvh-4rem)] flex flex-col items-center justify-center px-4 py-10">
+        {/* on narrow screens the hands can't flank the card: they get this slot above the title */}
+        <div data-hero-hands aria-hidden className="md:hidden h-[38vw] w-full shrink-0" />
+        <h1 id="hero-title" className="m-0 mb-6 text-center font-display font-bold text-4xl sm:text-5xl tracking-tight text-ink">
+          Swap
+        </h1>
+        <div data-hero-card className="w-full max-w-md">
+          <SwapCard defaultPair={{ in: 'USDC', out: 'WETH' }} onActivity={onActivity} />
         </div>
-
-        <div className="relative flex flex-col gap-2">
-          <TokenAmountInput
-            label="You pay"
-            amount={amountIn}
-            onAmountChange={setAmountIn}
-            token={inToken}
-            onTokenChange={selectIn}
-            otherToken={tokenOutAddr}
-            balance={balanceIn}
-          />
-
-          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10">
-            <motion.button
-              type="button"
-              aria-label="Switch tokens"
-              onClick={flip}
-              animate={{ rotate: flips * 180 }}
-              transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-              className="size-10 rounded-xl grid place-items-center bg-surface text-ink border border-line shadow-card hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
-            >
-              <ArrowsDownUp size={18} weight="bold" aria-hidden />
-            </motion.button>
-          </div>
-
-          <TokenAmountInput
-            label="You receive"
-            amount={quoteReady ? trimDecimals(formatUnits(amountOut, outToken.decimals)) : ''}
-            readOnly
-            loading={!!parsedIn && !!path && (isTyping || (isQuoting && !amounts))}
-            token={outToken}
-            onTokenChange={selectOut}
-            otherToken={tokenInAddr}
-            balance={balanceOut}
-          />
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <ButtonLink to="/pools" variant="outline">
+            Explore pools
+          </ButtonLink>
+          <ButtonLink to="/faucet" variant="outline">
+            Get test tokens
+          </ButtonLink>
         </div>
+      </section>
 
-        {quoteReady && minOut !== undefined && (
-          <div className="mt-3">
-            <SwapDetails
-              tokenIn={inToken}
-              tokenOut={outToken}
-              amountIn={parsedIn}
-              amountOut={amountOut}
-              minOut={minOut}
-              midPrice={midPrice}
-              impactBps={impactBps}
-              route={routeTokens.length === route?.path.length ? routeTokens : [inToken, outToken]}
-              routesCompared={candidates.length}
-              slippageBps={slippageBps}
-            />
-            {route && routeTokens.length === route.path.length && (
-              <div className="mt-2.5">
-                <button
-                  type="button"
-                  aria-expanded={showCurve}
-                  onClick={() => setShowCurve((v) => !v)}
-                  className="text-xs font-medium text-primary hover:underline cursor-pointer"
-                >
-                  {showCurve ? 'Hide' : 'Show'} trade on the curve
-                </button>
-                {showCurve && (
-                  <div className="mt-3 rounded-xl border border-line bg-surface-2/30 p-3.5">
-                    <RouteCurve route={route} tokens={routeTokens} />
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+      <Feature
+        id="curve"
+        eyebrow="x · y = k"
+        title="Prices come from a curve, not an order book"
+        body="Each pool holds two tokens and keeps the product of its reserves constant. A trade moves you along the curve: the bigger the trade relative to the pool, the further you slide and the more the price moves. 0.3% of every trade goes to liquidity providers."
+        cta={{ to: '/learn-amm', label: 'Play with the curve' }}
+      />
 
-        {highImpact && quoteReady && (
-          <p role="alert" className="mt-3 mb-0 rounded-xl border border-danger/30 bg-danger/10 text-danger font-medium text-sm p-3.5">
-            This trade moves the price by more than 5%. You will get noticeably less than the current rate.
-          </p>
-        )}
+      <Feature
+        id="routing"
+        eyebrow="Smart routing"
+        title="The best of every path, up to three hops"
+        body="The app searches the whole pool graph for every route between your tokens, quotes each one from live reserves, and confirms the winner on-chain before you sign. When USDC → WETH → WBTC pays more than the direct pool, that's the route you get."
+        cta={{ onClick: tryMultiHop, label: 'Try a multi-hop swap' }}
+      />
 
-        <div className="mt-4">
-          {showSteps && <Stepper steps={steps} />}
-          {action}
+      <Feature
+        id="pool"
+        eyebrow="Liquidity"
+        title="Deposit both sides, earn on every trade"
+        body="Liquidity providers add both tokens and receive LP tokens for their share. Withdraw with a single signature: an EIP-2612 permit replaces the approval transaction."
+        cta={{ to: '/pools', label: 'Browse pools' }}
+      >
+        <PoolStats />
+      </Feature>
+
+      <Feature
+        id="oracle"
+        eyebrow="TWAP oracle"
+        title="A price that's expensive to fake"
+        body="Every pool accumulates price × time. The 24-hour time-weighted average smooths out one-block spikes, so moving it means holding a skewed price for a large part of the day. The pool page charts spot against TWAP live."
+        cta={{ to: '/pools', label: 'See it on a pool' }}
+      />
+
+      <Feature
+        id="shield"
+        eyebrow="Built to be trusted"
+        title="Tested like it holds real money"
+        body="It doesn't: this is a testnet. But every change still runs the full suite in CI."
+        cta={{ href: `${REPO}/blob/main/SECURITY.md`, label: 'Read the security notes' }}
+      >
+        <ul className="m-0 mt-6 p-0 list-none grid grid-cols-2 gap-3 max-w-md">
+          {[
+            ['90', 'Foundry tests'],
+            ['128k', 'invariant calls per run'],
+            ['Slither', 'static analysis'],
+            ['E2E', 'browser tests on a real chain'],
+          ].map(([big, small]) => (
+            <li key={small} className="rounded-xl border border-line bg-surface/70 backdrop-blur px-4 py-3">
+              <span className="block font-display font-bold text-xl text-ink">{big}</span>
+              <span className="text-xs text-muted">{small}</span>
+            </li>
+          ))}
+        </ul>
+      </Feature>
+
+      {/* 7 · Footer: the dots settle into the mark */}
+      <section data-dot-section="logo" aria-labelledby="footer-title" className="min-h-[100dvh] flex flex-col items-center justify-end px-4 pb-10">
+        <h2 id="footer-title" className="m-0 mb-4 text-center font-display font-bold text-3xl sm:text-4xl tracking-tight text-ink">
+          Start trading
+        </h2>
+        <div className="flex flex-wrap justify-center gap-3 mb-12">
+          <Button variant="primary" onClick={toTop}>
+            Back to the swap
+            <ArrowUp size={16} weight="bold" aria-hidden />
+          </Button>
+          <ButtonLink to="/pools" variant="outline">
+            Explore pools
+          </ButtonLink>
+          <ButtonLink to="/faucet" variant="outline">
+            Get test tokens
+          </ButtonLink>
         </div>
-      </Card>
+        <footer className="w-full max-w-6xl border-t border-line pt-5 flex flex-wrap gap-x-6 gap-y-2 justify-between items-center text-xs text-muted">
+          <span>UNIDEX · Testnet deployment, tokens hold no value</span>
+          <nav aria-label="Footer" className="flex gap-5">
+            {[
+              ['Source', REPO],
+              ['Security', `${REPO}/blob/main/SECURITY.md`],
+              ['Contracts', `${REPO}/tree/main/contracts`],
+            ].map(([label, href]) => (
+              <a key={label} href={href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink no-underline">
+                {label}
+                <ArrowUpRight size={13} aria-hidden />
+              </a>
+            ))}
+          </nav>
+        </footer>
+      </section>
+    </div>
+  );
+}
+
+type Cta = { to: string; label: string } | { href: string; label: string } | { onClick: () => void; label: string };
+
+/** A feature section: tall, with a sticky panel. Text on the left, the dot shape on the right (above on mobile). */
+function Feature({ id, eyebrow, title, body, cta, children }: { id: SectionId; eyebrow: string; title: string; body: string; cta: Cta; children?: ReactNode }) {
+  // the text takes the half the dot shape doesn't (shape side is a shader setting)
+  const { shapeSide } = useShaderSettings();
+  return (
+    <section data-dot-section={id} aria-labelledby={`${id}-title`} className="h-[180dvh]">
+      <div className="sticky top-0 h-dvh max-w-6xl mx-auto px-4 flex items-end md:items-center pb-10 md:pb-0">
+        <div className={cx('md:w-1/2 max-w-xl', shapeSide === 'left' && 'md:ml-auto')}>
+          <p className="m-0 mb-2 text-xs font-semibold tracking-[0.18em] uppercase text-primary">{eyebrow}</p>
+          <h2 id={`${id}-title`} className="m-0 mb-4 font-display font-bold text-3xl sm:text-4xl tracking-tight text-ink">
+            {title}
+          </h2>
+          <p className="m-0 mb-6 text-muted leading-relaxed">{body}</p>
+          {'to' in cta ? (
+            <ButtonLink to={cta.to} variant="outline">
+              {cta.label}
+              <ArrowRight size={15} aria-hidden />
+            </ButtonLink>
+          ) : 'onClick' in cta ? (
+            <Button variant="outline" onClick={cta.onClick}>
+              {cta.label}
+              <ArrowUp size={15} aria-hidden />
+            </Button>
+          ) : (
+            <a href={cta.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+              {cta.label}
+              <ArrowUpRight size={15} aria-hidden />
+            </a>
+          )}
+          {children}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** Live pool numbers: TVL from chain reads, volume and fee APR from the indexer when configured. */
+function PoolStats() {
+  const { rows, isLoading, error } = usePoolStats();
+  const volumes = useVolume24h(rows);
+  if (error) return null;
+  const tvl = rows.reduce((s, r) => s + (r.tvl ?? 0), 0);
+  const volume = volumes ? [...volumes.values()].reduce((s, v) => s + (Number.isFinite(v) ? v : 0), 0) : undefined;
+  const apr = volume !== undefined && tvl > 0 ? `${((volume * 0.003 * 365 * 100) / tvl).toFixed(1)}%` : undefined;
+  return (
+    <div className="mt-6 grid grid-cols-3 gap-3 max-w-md">
+      <Stat label="TVL" value={isLoading ? undefined : formatUsd(tvl)} />
+      <Stat label="Volume 24h" value={indexerEnabled ? (volume === undefined ? undefined : formatUsd(volume)) : '—'} />
+      <Stat label="Fee APR" value={indexerEnabled ? apr : '—'} />
     </div>
   );
 }

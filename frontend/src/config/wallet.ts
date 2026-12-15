@@ -76,8 +76,8 @@ async function buildConfig(): Promise<Config> {
     features: { analytics: false, email: false, socials: false, swaps: false, onramp: false },
     themeMode: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
     themeVariables: {
-      '--w3m-accent': '#2563EB',
-      '--w3m-color-mix': '#0F172A',
+      '--w3m-accent': '#BD1F6E',
+      '--w3m-color-mix': '#2A0C1B',
       '--w3m-color-mix-strength': 6,
       '--w3m-border-radius-master': '2px',
       '--w3m-font-family': '"Plus Jakarta Sans", system-ui, sans-serif',

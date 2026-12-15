@@ -4,53 +4,55 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ------------------------------------------------------------------ tokens
-   Precision Fintech palette with unified cool-slate neutrals and a single
-   Sapphire Blue brand accent across light and dark modes. */
+   Built around the dot shader's Rose Quartz palette (components/landing/settings.ts):
+   shadow #7a1045, deep #bd1f6e, mid #eb4798, light #f77dba, glow #faa9d2.
+   Accents come from the palette; neutrals are warmed toward it. The shader tuner can override
+   the accent tokens live (see themeTokens in settings.ts); these are the shipped values. */
 :root {
-  --bg: #f8fafc;
-  --grid: #e2e8f0;
+  --bg: #fdf8fa;
+  --grid: #f3e1ea;
   --surface: #ffffff;
-  --surface-2: #f1f5f9;
-  --ink: #0f172a;
-  --muted: #475569;
-  --line: #e2e8f0;
-  --line-strong: #cbd5e1;
+  --surface-2: #fbf1f6;
+  --ink: #2a0c1b;
+  --muted: #75566a;
+  --line: #f3e1ea;
+  --line-strong: #e8c9d8;
 
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-soft: rgb(37 99 235 / 0.08);
+  --primary: #bd1f6e;
+  --primary-hover: #7a1045;
+  --primary-soft: rgb(235 71 152 / 0.1);
   --on-accent: #ffffff;
 
-  --chart-trade: #0d9488;
-  --series-1: #2563eb;
+  --chart-trade: #7c3aed;
+  --series-1: #bd1f6e;
   --series-2: #d97706;
   --success: #16a34a;
   --warning: #d97706;
   --danger: #dc2626;
 
-  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04);
-  --shadow-card: 0 1px 3px rgb(15 23 42 / 0.05), 0 10px 24px -10px rgb(15 23 42 / 0.08);
-  --shadow-elevated: 0 4px 12px rgb(15 23 42 / 0.06), 0 24px 48px -16px rgb(37 99 235 / 0.12);
+  --shadow-soft: 0 1px 2px rgb(42 12 27 / 0.04);
+  --shadow-card: 0 1px 3px rgb(42 12 27 / 0.05), 0 10px 24px -10px rgb(42 12 27 / 0.08);
+  --shadow-elevated: 0 4px 12px rgb(122 16 69 / 0.06), 0 24px 48px -16px rgb(189 31 110 / 0.18);
   color-scheme: light;
 }
 
 .dark {
-  --bg: #090d16;
-  --grid: #1e293b;
-  --surface: #111827;
-  --surface-2: #1e293b;
-  --ink: #f8fafc;
-  --muted: #94a3b8;
-  --line: rgb(148 163 184 / 0.16);
-  --line-strong: rgb(148 163 184 / 0.28);
+  --bg: #12080e;
+  --grid: #2a1621;
+  --surface: #1c0f17;
+  --surface-2: #2a1621;
+  --ink: #fbf1f6;
+  --muted: #c4a3b5;
+  --line: rgb(244 192 220 / 0.12);
+  --line-strong: rgb(244 192 220 / 0.22);
 
-  --primary: #3b82f6;
-  --primary-hover: #60a5fa;
-  --primary-soft: rgb(59 130 246 / 0.14);
-  --on-accent: #ffffff;
+  --primary: #f77dba;
+  --primary-hover: #faa9d2;
+  --primary-soft: rgb(247 125 186 / 0.14);
+  --on-accent: #2a0c1b;
 
-  --chart-trade: #2dd4bf;
-  --series-1: #3b82f6;
+  --chart-trade: #a78bfa;
+  --series-1: #f77dba;
   --series-2: #f59e0b;
   --success: #22c55e;
   --warning: #f59e0b;
@@ -132,7 +134,7 @@ dialog.app-dialog[open] {
   animation: dialog-in 200ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 dialog.app-dialog::backdrop {
-  background: rgb(9 13 22 / 0.55);
+  background: rgb(42 12 27 / 0.5);
   backdrop-filter: blur(6px);
 }
 @keyframes dialog-in {

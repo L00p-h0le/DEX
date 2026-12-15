@@ -86,13 +86,18 @@ function Logo() {
 
 export function AppLayout() {
   const location = useLocation();
+  // The landing page (/) is full-bleed with its own footer and a dot-field background
+  // the swap page is the shader page: transparent header, full-bleed main, its own footer
+  const isShaderPage = location.pathname === '/swap';
 
   return (
     <div className="min-h-dvh flex flex-col relative">
-      <div
-        aria-hidden
-        className="fixed inset-0 -z-10 pointer-events-none bg-[radial-gradient(ellipse_80%_45%_at_50%_-10%,var(--primary-soft),transparent)]"
-      />
+      {!isShaderPage && (
+        <div
+          aria-hidden
+          className="fixed inset-0 -z-10 pointer-events-none bg-[radial-gradient(ellipse_80%_45%_at_50%_-10%,var(--primary-soft),transparent)]"
+        />
+      )}
 
       <a
         href="#main"
@@ -101,7 +106,12 @@ export function AppLayout() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-20 backdrop-blur-xl bg-surface/80 border-b border-line">
+      <header
+        className={cx(
+          'sticky top-0 z-20 backdrop-blur-xl',
+          isShaderPage ? 'bg-surface/40 border-b border-transparent' : 'bg-surface/80 border-b border-line',
+        )}
+      >
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-5">
             <Logo />
@@ -120,32 +130,43 @@ export function AppLayout() {
         />
       </header>
 
-      <main id="main" className="flex-1 w-full max-w-6xl mx-auto px-4 py-8 sm:py-12">
-        <NetworkGuard />
-        <motion.div
-          key={location.pathname}
-          initial={{ opacity: 0, y: 4 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
-        >
+      {isShaderPage ? (
+        <main id="main" className="flex-1 w-full">
+          <div className="max-w-6xl mx-auto px-4">
+            <NetworkGuard />
+          </div>
           <Outlet />
-        </motion.div>
-      </main>
-
-      <footer className="border-t border-line bg-surface/50">
-        <div className="max-w-6xl mx-auto px-4 py-5 flex flex-wrap gap-x-6 gap-y-2 justify-between items-center text-xs text-muted">
-          <span>UNIDEX · Testnet deployment, tokens hold no value</span>
-          <a
-            href="https://github.com/L00p-h0le/DEX"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink no-underline transition-colors"
+        </main>
+      ) : (
+        <main id="main" className="flex-1 w-full max-w-6xl mx-auto px-4 py-8 sm:py-12">
+          <NetworkGuard />
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: [0.32, 0.72, 0, 1] }}
           >
-            Source
-            <ArrowUpRight size={14} aria-hidden />
-          </a>
-        </div>
-      </footer>
+            <Outlet />
+          </motion.div>
+        </main>
+      )}
+
+      {!isShaderPage && (
+        <footer className="border-t border-line bg-surface/50">
+          <div className="max-w-6xl mx-auto px-4 py-5 flex flex-wrap gap-x-6 gap-y-2 justify-between items-center text-xs text-muted">
+            <span>UNIDEX · Testnet deployment, tokens hold no value</span>
+            <a
+              href="https://github.com/L00p-h0le/DEX"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-medium text-muted hover:text-ink no-underline transition-colors"
+            >
+              Source
+              <ArrowUpRight size={14} aria-hidden />
+            </a>
+          </div>
+        </footer>
+      )}
 
       <BlockRefresher />
       <TxModal />

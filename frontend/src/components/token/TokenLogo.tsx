@@ -1,9 +1,9 @@
 import { cx } from '../../utils/cx';
 
-const PALETTE = ['#2563EB', '#0D9488', '#4F46E5', '#D97706', '#059669', '#0284C7', '#7C3AED'];
+const PALETTE = ['#BD1F6E', '#7C3AED', '#D97706', '#0D9488', '#DB2777', '#4F46E5', '#059669'];
 
-/** Known tokens get fixed curated fintech hues; others derive one from their address. */
-const FIXED: Record<string, string> = { USDC: '#2563EB', WBTC: '#D97706', WETH: '#4F46E5' };
+/** Known tokens keep a hue close to their brand; others derive one from the pink-friendly palette. */
+const FIXED: Record<string, string> = { USDC: '#2775CA', WBTC: '#D97706', WETH: '#7C3AED' };
 
 function colorFor(symbol: string, address: string) {
   if (FIXED[symbol]) return FIXED[symbol];

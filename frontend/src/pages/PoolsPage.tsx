@@ -1,4 +1,3 @@
-import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Plus } from '@phosphor-icons/react';
 import { ChainUnavailable } from '../components/ChainUnavailable';
@@ -11,26 +10,8 @@ import { usePoolStats, type PoolRow } from '../hooks/usePoolStats';
 import { useTokenList } from '../hooks/useTokenList';
 import { formatBps } from '../utils/amm';
 import { formatUsd } from '../utils/format';
-import { toFloat } from '../utils/routing';
-import { indexerEnabled, useCandles, useChainNow } from '../hooks/useIndexer';
-
-/** 24h traded value per pool (numeraire units) from the indexer's hourly candles. */
-function useVolume24h(rows: PoolRow[]) {
-  const now = useChainNow();
-  const since = now !== undefined ? Math.floor((now - 86_400) / 3600) * 3600 : undefined;
-  const { data } = useCandles(useMemo(() => rows.map((r) => r.pool.address), [rows]), since);
-  return useMemo(() => {
-    if (!data) return undefined;
-    const out = new Map<string, number>();
-    for (const r of rows) {
-      const v0 = data
-        .filter((c) => c.pair === r.pool.address.toLowerCase())
-        .reduce((s, c) => s + toFloat(BigInt(c.volume0), r.token0.decimals), 0);
-      out.set(r.pool.address, r.price0 !== undefined ? v0 * r.price0 : NaN);
-    }
-    return out;
-  }, [data, rows]);
-}
+import { indexerEnabled } from '../hooks/useIndexer';
+import { useVolume24h } from '../hooks/useVolume24h';
 
 const amt = (n: number) => n.toLocaleString('en', { maximumSignificantDigits: 6 });
 
