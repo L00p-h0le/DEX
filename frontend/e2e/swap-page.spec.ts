@@ -16,6 +16,11 @@ test.describe('swap page (swap card + dot shader + features)', () => {
     await page.getByLabel('You pay').fill('50');
     await expect(page.getByLabel('You receive')).not.toHaveValue('', { timeout: 20_000 });
 
+    // the features reveal on scroll (GSAP SplitText): the split headline keeps its accessible name
+    const routing = page.getByRole('heading', { name: 'The best of every path, up to three hops' });
+    await routing.scrollIntoViewIfNeeded();
+    await expect(routing).toBeVisible();
+
     // the routing feature's CTA sets a multi-hop pair in the URL and returns to the card
     await page.getByRole('button', { name: 'Try a multi-hop swap' }).click();
     await expect(page).toHaveURL(/in=USDC&out=WBTC/);

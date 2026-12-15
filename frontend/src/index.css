@@ -86,7 +86,7 @@
 }
 
 @theme {
-  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-display: "Inter Tight", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, monospace;
 }
@@ -144,4 +144,23 @@ dialog.app-dialog::backdrop {
 
 @keyframes shimmer {
   100% { transform: translateX(100%); }
+}
+
+/*
+ * GSAP reveals (components/landing/reveal.ts). Elements that reveal on load start hidden so they
+ * don't flash before the gsap chunk arrives; reveal.ts removes the attribute once its tweens own
+ * them. If that never happens (the chunk fails), the failsafe shows them after 1.5s anyway.
+ * Reduced motion: never hidden.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-reveal-pending] {
+    opacity: 0;
+    animation: reveal-failsafe 0s linear 1.5s forwards;
+  }
+}
+
+@keyframes reveal-failsafe {
+  to {
+    opacity: 1;
+  }
 }
