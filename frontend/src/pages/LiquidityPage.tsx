@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatUnits, parseSignature, type Address, type Hex } from 'viem';
 import { useConnection, useReadContract, useSignTypedData } from 'wagmi';
 import { toast } from 'react-hot-toast';
-import { Plus } from '@phosphor-icons/react';
+import { Plus, Warning } from '@phosphor-icons/react';
 import { Card } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
-import { Badge, Row, SegmentedControl, Skeleton, Stepper, type Step } from '../components/ui/misc';
+import { Badge, Row, SegmentedControl, Skeleton } from '../components/ui/misc';
+import { DetailsToggle, OverlayPanel, STEP_BADGE, SummaryRow } from '../components/ui/SummaryRow';
+import { QuotePlaceholder } from '../components/SwapDetails';
 import { PageHeader } from '../components/layout/PageHeader';
 import { TokenAmountInput } from '../components/token/TokenAmountInput';
 import { TokenPicker } from '../components/token/TokenPicker';
@@ -26,6 +28,7 @@ import { applySlippage, estimateLiquidityMinted, formatBps, poolShareBps, quote 
 import { formatAmount, parseAmount, sanitizeAmountInput, trimDecimals } from '../utils/format';
 import { getErrorMessage } from '../utils/errors';
 import { lpPermitTypedData } from '../utils/permit';
+import { cx } from '../utils/cx';
 
 const LP_DECIMALS = 18;
 type Tab = 'add' | 'remove';
@@ -65,9 +68,13 @@ export function LiquidityPage() {
         description="Deposit both tokens of a pair to earn 0.3% of every trade through it, paid pro-rata to LP token holders."
       />
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
-        <Card variant="bezel" className="max-w-xl w-full">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[25rem_22rem] lg:justify-between items-start">
+        {/*
+          Compact and fixed-size, like the swap card. Both tabs stay mounted in one grid cell (the
+          hidden one invisible and inert), so the card is always as tall as the taller tab.
+        */}
+        <Card variant="bezel" padded={false} innerClassName="relative flex flex-col p-4" className="w-full max-w-[25rem]">
+          <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2">
               <TokenPicker token={tA} onChange={selectA} otherToken={bAddr} label="Token A" />
               <Plus size={16} weight="bold" aria-hidden className="text-muted" />
@@ -76,7 +83,7 @@ export function LiquidityPage() {
             <SettingsPopover />
           </div>
 
-          <div className="mb-5">
+          <div className="mb-3">
             <SegmentedControl<Tab>
               label="Liquidity action"
               value={tab}
@@ -88,15 +95,27 @@ export function LiquidityPage() {
             />
           </div>
 
-          {tab === 'add' ? (
-            <AddLiquidity tA={tA} tB={tB} pair={pair} selectA={selectA} selectB={selectB} />
-          ) : (
-            <RemoveLiquidity tA={tA} tB={tB} pair={pair} lpBalance={lpBalance} />
-          )}
+          <div className="grid flex-1 grid-cols-[minmax(0,1fr)]">
+            <TabPane active={tab === 'add'}>
+              <AddLiquidity tA={tA} tB={tB} pair={pair} selectA={selectA} selectB={selectB} />
+            </TabPane>
+            <TabPane active={tab === 'remove'}>
+              <RemoveLiquidity tA={tA} tB={tB} pair={pair} lpBalance={lpBalance} />
+            </TabPane>
+          </div>
         </Card>
 
         <PoolOverview tA={tA} tB={tB} pair={pair} lpBalance={lpBalance} />
       </div>
+    </div>
+  );
+}
+
+/** One tab's content, stacked in the shared grid cell; the inactive one keeps its space, unseen. */
+function TabPane({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <div className={cx('[grid-area:1/1] flex flex-col', !active && 'invisible')} inert={!active} aria-hidden={!active || undefined}>
+      {children}
     </div>
   );
 }
@@ -215,6 +234,25 @@ function AddLiquidity({
   const needA = allowanceA !== undefined && !!amountA && allowanceA < amountA;
   const needB = allowanceB !== undefined && !!amountB && allowanceB < amountB;
 
+  // approve A → approve B → add, shown as a badge on the button. Approvals made here still count
+  // as steps after they're done, so the numbering doesn't shift under the user.
+  const [approvedHere, setApprovedHere] = useState<string[]>([]);
+  const stepA = !!tA && (needA || approvedHere.includes(tA.address));
+  const stepB = !!tB && (needB || approvedHere.includes(tB.address));
+  const total = 1 + Number(stepA) + Number(stepB);
+  const current = needA ? 1 : needB ? 1 + Number(stepA) : total;
+  const step = total > 1 ? `${current}/${total}` : undefined;
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const newPool = !!tA && !!tB && !hasLiquidity && !pair.isLoading;
+  const estimated = !!tA && !!tB && !!amountA && !!amountB && estimatedLP > 0n;
+
+  const approveToken = async (token: Token, amount: bigint) => {
+    if (!deployment) return;
+    const receipt = await approve(token.address, deployment.router, amount, token.symbol);
+    if (receipt) setApprovedHere((list) => [...list, token.address]);
+  };
+
   const handleAdd = async () => {
     if (!deployment || !account || !tA || !tB || !amountA || !amountB) return;
     const receipt = await addTx.run(`Add ${tA.symbol}/${tB.symbol} liquidity`, () =>
@@ -237,17 +275,9 @@ function AddLiquidity({
     if (receipt) {
       setTypedA('');
       setTypedB('');
+      setApprovedHere([]);
     }
   };
-
-  const steps: Step[] =
-    tA && tB && (needA || needB)
-      ? [
-          { label: `Approve ${tA.symbol}`, state: needA ? 'active' : 'done' },
-          { label: `Approve ${tB.symbol}`, state: needB ? (needA ? 'todo' : 'active') : 'done' },
-          { label: 'Add', state: 'todo' },
-        ]
-      : [];
 
   const action = (() => {
     if (!account) return <WalletButton fullWidth size="lg" />;
@@ -263,77 +293,104 @@ function AddLiquidity({
     if (balanceB !== undefined && amountB > balanceB) return disabled(`Insufficient ${tB.symbol}`);
     if (needA)
       return (
-        <Button fullWidth size="lg" loading={isApproving} onClick={() => approve(tA.address, deployment.router, amountA, tA.symbol)}>
+        <Button fullWidth size="lg" loading={isApproving} onClick={() => approveToken(tA, amountA)} data-step={step} className={STEP_BADGE}>
           Approve {tA.symbol}
         </Button>
       );
     if (needB)
       return (
-        <Button fullWidth size="lg" loading={isApproving} onClick={() => approve(tB.address, deployment.router, amountB, tB.symbol)}>
+        <Button fullWidth size="lg" loading={isApproving} onClick={() => approveToken(tB, amountB)} data-step={step} className={STEP_BADGE}>
           Approve {tB.symbol}
         </Button>
       );
     if (estimatedLP === 0n) return disabled('Deposit too small');
     return (
-      <Button fullWidth size="lg" loading={addTx.isBusy} onClick={handleAdd}>
+      <Button fullWidth size="lg" loading={addTx.isBusy} onClick={handleAdd} data-step={step} className={step ? STEP_BADGE : undefined}>
         {pair.notCreated ? 'Create pool & add liquidity' : 'Add liquidity'}
       </Button>
     );
   })();
 
   return (
-    <div className="flex flex-col gap-2">
-      <TokenAmountInput
-        label="Deposit A"
-        amount={displayA}
-        onAmountChange={(v) => {
-          setTypedA(v);
-          setIndependent('A');
-        }}
-        token={tA}
-        onTokenChange={selectA}
-        otherToken={tB?.address}
-        balance={balanceA}
-      />
-      <div aria-hidden className="flex justify-center py-0.5 text-muted">
-        <Plus size={16} weight="bold" />
+    <>
+      <div className="relative flex flex-col gap-1.5">
+        <TokenAmountInput
+          compact
+          label="Deposit A"
+          amount={displayA}
+          onAmountChange={(v) => {
+            setTypedA(v);
+            setIndependent('A');
+          }}
+          token={tA}
+          onTokenChange={selectA}
+          otherToken={tB?.address}
+          balance={balanceA}
+        />
+        <div aria-hidden className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 size-9 rounded-xl grid place-items-center bg-surface text-muted border border-line shadow-card">
+          <Plus size={16} weight="bold" />
+        </div>
+        <TokenAmountInput
+          compact
+          label="Deposit B"
+          amount={displayB}
+          onAmountChange={(v) => {
+            setTypedB(v);
+            setIndependent('B');
+          }}
+          token={tB}
+          onTokenChange={selectB}
+          otherToken={tA?.address}
+          balance={balanceB}
+        />
       </div>
-      <TokenAmountInput
-        label="Deposit B"
-        amount={displayB}
-        onAmountChange={(v) => {
-          setTypedB(v);
-          setIndependent('B');
-        }}
-        token={tB}
-        onTokenChange={selectB}
-        otherToken={tA?.address}
-        balance={balanceB}
-      />
 
-      {tA && tB && !hasLiquidity && !pair.isLoading && (
-        <p className="m-0 rounded-xl border border-warning/30 bg-warning/10 text-ink p-3.5 text-sm">
-          You are the first liquidity provider. The ratio you deposit sets the starting price, and arbitrageurs will trade against a
-          mispriced pool at your expense.
-        </p>
-      )}
-
-      {tA && tB && amountA && amountB && estimatedLP > 0n && (
-        <dl className="m-0 rounded-xl border border-line bg-surface-2/40 px-4 py-2">
-          <Row label="LP tokens (est.)">{formatAmount(estimatedLP, LP_DECIMALS, 6)}</Row>
-          <Row label="Share of pool">{formatBps(shareBps)}</Row>
-          <Row label="Min deposited" hint={`Reverts if the pool ratio moves more than ${slippageBps / 100}% before your transaction lands.`}>
-            {formatAmount(applySlippage(amountA, slippageBps), tA.decimals)} {tA.symbol} · {formatAmount(applySlippage(amountB, slippageBps), tB.decimals)}{' '}
-            {tB.symbol}
-          </Row>
-        </dl>
-      )}
-
-      <div className="mt-2">
-        <Stepper steps={steps} />
-        {action}
+      <div className="mt-2.5">
+        {newPool ? (
+          <SummaryRow tone="warning">
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-semibold text-ink">
+              <Warning size={14} weight="fill" aria-hidden className="shrink-0 text-warning" />
+              <span className="truncate">New pool: your deposit sets the price</span>
+            </span>
+            <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((v) => !v)} />
+          </SummaryRow>
+        ) : estimated ? (
+          <SummaryRow>
+            <span className="min-w-0 truncate font-mono text-xs tabular text-ink">≈ {formatAmount(estimatedLP, LP_DECIMALS, 6)} LP</span>
+            <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((v) => !v)}>
+              <span className="text-ink">{formatBps(shareBps)} of pool</span>
+            </DetailsToggle>
+          </SummaryRow>
+        ) : (
+          <QuotePlaceholder loading={!!tA && !!tB && pair.isLoading} text="Enter amounts to see your share of the pool" />
+        )}
       </div>
-    </div>
+
+      <div className="mt-auto pt-3">{action}</div>
+
+      <OverlayPanel open={detailsOpen && (newPool || estimated)} title="Deposit details" onClose={() => setDetailsOpen(false)}>
+        {newPool && (
+          <p className="m-0 mb-3 rounded-xl border border-warning/30 bg-warning/10 text-ink p-3.5 text-sm">
+            You are the first liquidity provider. The ratio you deposit sets the starting price, and arbitrageurs will trade against a
+            mispriced pool at your expense.
+          </p>
+        )}
+        {estimated && tA && tB && amountA && amountB ? (
+          <dl className="m-0">
+            <Row label="LP tokens (est.)">{formatAmount(estimatedLP, LP_DECIMALS, 6)}</Row>
+            <Row label="Share of pool">{formatBps(shareBps)}</Row>
+            <Row label={`Min ${tA.symbol} deposited`} hint={`Reverts if the pool ratio moves more than ${slippageBps / 100}% before your transaction lands.`}>
+              {formatAmount(applySlippage(amountA, slippageBps), tA.decimals)}
+            </Row>
+            <Row label={`Min ${tB.symbol} deposited`} hint={`Reverts if the pool ratio moves more than ${slippageBps / 100}% before your transaction lands.`}>
+              {formatAmount(applySlippage(amountB, slippageBps), tB.decimals)}
+            </Row>
+          </dl>
+        ) : (
+          <p className="m-0 text-sm text-muted">Enter amounts to see the LP tokens you would get.</p>
+        )}
+      </OverlayPanel>
+    </>
   );
 }
 
@@ -358,6 +415,8 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
   const [permit, setPermit] = useState<Permit>();
   const [useApproveFlow, setUseApproveFlow] = useState(false);
   const [signing, setSigning] = useState(false);
+  const [approvedLP, setApprovedLP] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const { data: lpAllowance } = useAllowance(pair.pairAddress, account, deployment?.router);
   const { approve, isBusy: isApproving } = useApprove();
@@ -431,8 +490,18 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
     if (receipt) {
       setLiquidity('');
       setPermit(undefined);
+      setApprovedLP(false);
     }
   };
+
+  const approveLP = async () => {
+    if (!pair.pairAddress || !deployment || !parsed) return;
+    const receipt = await approve(pair.pairAddress, deployment.router, parsed, 'LP token');
+    if (receipt) setApprovedLP(true);
+  };
+
+  // sign (or approve) → remove, shown as a badge on the button
+  const step = needsApproval ? (validPermit ? '2/2' : '1/2') : approvedLP ? '2/2' : undefined;
 
   const action = (() => {
     if (!account) return <WalletButton fullWidth size="lg" />;
@@ -449,29 +518,35 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
     if (parsed > lpBalance) return disabled('Insufficient LP balance');
     if (needsApproval && pair.pairAddress && useApproveFlow)
       return (
-        <Button fullWidth size="lg" loading={isApproving} onClick={() => approve(pair.pairAddress!, deployment.router, parsed, 'LP token')}>
+        <Button fullWidth size="lg" loading={isApproving} onClick={approveLP} data-step={step} className={STEP_BADGE}>
           Approve LP token
         </Button>
       );
     if (needsApproval && !validPermit)
       return (
-        <Button fullWidth size="lg" loading={signing} disabled={nonce === undefined} onClick={handleSign}>
+        <Button fullWidth size="lg" loading={signing} disabled={nonce === undefined} onClick={handleSign} data-step={step} className={STEP_BADGE}>
           Sign to remove (no gas)
         </Button>
       );
     return (
-      <Button fullWidth size="lg" loading={removeTx.isBusy} onClick={handleRemove}>
+      <Button fullWidth size="lg" loading={removeTx.isBusy} onClick={handleRemove} data-step={step} className={step ? STEP_BADGE : undefined}>
         Remove liquidity
       </Button>
     );
   })();
 
+  const permitNote = useApproveFlow
+    ? 'Using an on-chain approval: removal takes two transactions.'
+    : 'A permit is an off-chain EIP-2612 signature, so removal takes one transaction instead of two.';
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="rounded-xl border border-line bg-surface-2/65 focus-within:border-primary focus-within:bg-surface transition-colors p-4">
-        <div className="flex justify-between items-center mb-2 text-xs font-medium text-muted">
-          <label htmlFor="lp-amount">LP tokens to burn</label>
-          <span className="font-mono">Balance: {formatAmount(lpBalance, LP_DECIMALS, 6)}</span>
+    <>
+      <div className="rounded-xl border border-line bg-surface-2/65 focus-within:border-primary focus-within:bg-surface transition-colors px-3.5 py-3">
+        <div className="flex h-6 mb-1 justify-between items-center gap-3 text-xs font-medium text-muted">
+          <label htmlFor="lp-amount" className="whitespace-nowrap">
+            LP tokens to burn
+          </label>
+          <span className="min-w-0 truncate font-mono">Balance: {formatAmount(lpBalance, LP_DECIMALS, 6)}</span>
         </div>
         <input
           id="lp-amount"
@@ -484,7 +559,10 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
             const v = sanitizeAmountInput(e.target.value);
             if (v !== null) setLiquidity(v);
           }}
-          className="w-full bg-transparent font-display font-bold tracking-tight text-3xl tabular text-ink focus:outline-none placeholder:text-muted/40"
+          className={cx(
+            'h-11 w-full bg-transparent font-display font-bold tracking-tight tabular text-ink focus:outline-none placeholder:text-muted/40',
+            liquidity.length > 12 ? 'text-lg' : liquidity.length > 8 ? 'text-xl' : 'text-[1.75rem]',
+          )}
         />
         <input
           type="range"
@@ -495,16 +573,16 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
           disabled={!lpBalance}
           aria-label="Percent of your liquidity"
           onChange={(e) => setPercent(Number(e.target.value))}
-          className="w-full mt-3 accent-[var(--primary)] cursor-pointer"
+          className="w-full mt-1.5 accent-[var(--primary)] cursor-pointer"
         />
-        <div className="flex gap-2 mt-2.5">
+        <div className="flex gap-2 mt-2">
           {[25, 50, 75, 100].map((p) => (
             <button
               key={p}
               type="button"
               disabled={!lpBalance}
               onClick={() => setPercent(p)}
-              className="flex-1 py-1.5 rounded-lg border border-line bg-surface text-xs font-semibold text-ink hover:border-primary/40 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex-1 py-1 rounded-lg border border-line bg-surface text-xs font-semibold text-ink hover:border-primary/40 hover:text-primary transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {p === 100 ? 'MAX' : `${p}%`}
             </button>
@@ -512,56 +590,61 @@ function RemoveLiquidity({ tA, tB, pair, lpBalance }: { tA?: Token; tB?: Token; 
         </div>
       </div>
 
-      {tA && tB && canEstimate && (
-        <dl className="m-0 rounded-xl border border-line bg-surface-2/40 px-4 py-2">
-          <Row label="You receive (est.)">
-            <span className="flex flex-col items-end gap-0.5">
-              <span className="flex items-center gap-1.5">
-                {formatAmount(estA, tA.decimals)} <TokenLogo symbol={tA.symbol} address={tA.address} size="sm" /> {tA.symbol}
-              </span>
-              <span className="flex items-center gap-1.5">
-                {formatAmount(estB, tB.decimals)} <TokenLogo symbol={tB.symbol} address={tB.address} size="sm" /> {tB.symbol}
-              </span>
+      <div className="mt-2.5">
+        {tA && tB && canEstimate ? (
+          <SummaryRow>
+            <span className="min-w-0 truncate font-mono text-xs tabular text-ink">
+              ≈ {formatAmount(estA, tA.decimals)} {tA.symbol} + {formatAmount(estB, tB.decimals)} {tB.symbol}
             </span>
-          </Row>
-          <Row label="Minimum" hint={`Reverts if you would receive less (slippage ${slippageBps / 100}%).`}>
-            {formatAmount(applySlippage(estA, slippageBps), tA.decimals)} · {formatAmount(applySlippage(estB, slippageBps), tB.decimals)}
-          </Row>
-        </dl>
-      )}
-
-      <div>
-        {needsApproval && tA && tB && (
-          <Stepper
-            steps={[
-              useApproveFlow
-                ? { label: 'Approve LP', state: 'active' }
-                : { label: 'Sign permit', state: validPermit ? 'done' : 'active' },
-              { label: 'Remove', state: useApproveFlow || !validPermit ? 'todo' : 'active' },
-            ]}
-          />
-        )}
-        {action}
-        {needsApproval && account && (
-          <p className="m-0 mt-3 text-xs text-muted">
-            {useApproveFlow ? (
-              <>
-                Using an on-chain approval.{' '}
-                <button type="button" className="font-semibold text-primary hover:underline cursor-pointer" onClick={() => setUseApproveFlow(false)}>
-                  Sign a permit instead
-                </button>
-              </>
-            ) : (
-              <>
-                A permit is an off-chain EIP-2612 signature, so removal takes one transaction instead of two. Wallet can&apos;t sign it?{' '}
-                <button type="button" className="font-semibold text-primary hover:underline cursor-pointer" onClick={() => setUseApproveFlow(true)}>
-                  Approve on-chain
-                </button>
-              </>
-            )}
-          </p>
+            <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((v) => !v)} />
+          </SummaryRow>
+        ) : (
+          <QuotePlaceholder loading={false} text="Enter an amount to see what you get back" />
         )}
       </div>
-    </div>
+
+      <div className="mt-auto pt-3">
+        {action}
+        {/* one fixed line: how the LP token gets authorised, and the switch to the other way */}
+        <p className="m-0 mt-2 h-4 truncate text-xs text-muted" title={needsApproval && account ? permitNote : undefined}>
+          {needsApproval && account && (
+            <>
+              {useApproveFlow ? 'On-chain approval. ' : 'Gas-free permit signature. '}
+              <button
+                type="button"
+                className="font-semibold text-primary hover:underline cursor-pointer"
+                onClick={() => setUseApproveFlow((v) => !v)}
+              >
+                {useApproveFlow ? 'Sign a permit instead' : 'Approve on-chain instead'}
+              </button>
+            </>
+          )}
+        </p>
+      </div>
+
+      <OverlayPanel open={detailsOpen && !!tA && !!tB && canEstimate} title="Withdrawal details" onClose={() => setDetailsOpen(false)}>
+        {tA && tB && (
+          <dl className="m-0">
+            <Row label={`${tA.symbol} (est.)`}>
+              <span className="inline-flex items-center gap-1.5">
+                {formatAmount(estA, tA.decimals)} <TokenLogo symbol={tA.symbol} address={tA.address} size="sm" />
+              </span>
+            </Row>
+            <Row label={`${tB.symbol} (est.)`}>
+              <span className="inline-flex items-center gap-1.5">
+                {formatAmount(estB, tB.decimals)} <TokenLogo symbol={tB.symbol} address={tB.address} size="sm" />
+              </span>
+            </Row>
+            <Row label={`Min ${tA.symbol}`} hint={`Reverts if you would receive less (slippage ${slippageBps / 100}%).`}>
+              {formatAmount(applySlippage(estA, slippageBps), tA.decimals)}
+            </Row>
+            <Row label={`Min ${tB.symbol}`} hint={`Reverts if you would receive less (slippage ${slippageBps / 100}%).`}>
+              {formatAmount(applySlippage(estB, slippageBps), tB.decimals)}
+            </Row>
+          </dl>
+        )}
+        {needsApproval && account && <p className="m-0 mt-3 text-xs text-muted">{permitNote}</p>}
+      </OverlayPanel>
+    </>
   );
 }

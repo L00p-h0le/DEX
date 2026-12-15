@@ -1,5 +1,4 @@
-import { motion } from 'motion/react';
-import { ArrowRight, ArrowsLeftRight, CaretDown, Warning } from '@phosphor-icons/react';
+import { ArrowRight, ArrowsLeftRight, Warning } from '@phosphor-icons/react';
 import { useState } from 'react';
 import type { Token } from '../config/deployments';
 import { Badge, Row, Skeleton } from './ui/misc';
@@ -9,12 +8,11 @@ export function ViaBadge({ route }: { route: readonly Token[] }) {
   if (route.length <= 2) return null;
   return <Badge tone="accent">via {route.slice(1, -1).map((t) => t.symbol).join(', ')}</Badge>;
 }
+import { DetailsToggle, SummaryRow } from './ui/SummaryRow';
 import { TokenLogo } from './token/TokenLogo';
 import { formatAmount } from '../utils/format';
 import { formatBps, impactTone } from '../utils/amm';
 import { cx } from '../utils/cx';
-
-const ROW = 'flex h-10 items-center justify-between gap-3 rounded-xl border px-3.5';
 
 interface QuoteRowProps {
   tokenIn: Token;
@@ -28,8 +26,9 @@ interface QuoteRowProps {
 }
 
 /**
- * The quote in one fixed-height line: rate (click to flip), price impact and the details toggle. A high-impact trade tints the row instead of adding a warning below it, so the
- * swap card keeps its size.
+ * The quote in one fixed-height line: rate (click to flip), price impact and the details toggle.
+ * A high-impact trade tints the row instead of adding a warning below it, so the swap card keeps
+ * its size.
  */
 export function QuoteRow({ tokenIn, tokenOut, midPrice, impactBps, highImpact, detailsOpen, onToggleDetails }: QuoteRowProps) {
   const [inverted, setInverted] = useState(false);
@@ -37,7 +36,7 @@ export function QuoteRow({ tokenIn, tokenOut, midPrice, impactBps, highImpact, d
   const [base, quote] = inverted ? [tokenOut, tokenIn] : [tokenIn, tokenOut];
 
   return (
-    <div className={cx(ROW, highImpact ? 'border-danger/40 bg-danger/10' : 'border-line bg-surface-2/40')}>
+    <SummaryRow tone={highImpact ? 'danger' : 'default'}>
       <button
         type="button"
         onClick={() => setInverted((v) => !v)}
@@ -49,38 +48,25 @@ export function QuoteRow({ tokenIn, tokenOut, midPrice, impactBps, highImpact, d
         </span>
         <ArrowsLeftRight size={13} aria-hidden className="shrink-0 text-muted" />
       </button>
-      <button
-        type="button"
-        aria-expanded={detailsOpen}
-        onClick={onToggleDetails}
-        className="flex shrink-0 items-center gap-2 text-xs font-medium whitespace-nowrap cursor-pointer text-muted hover:text-ink transition-colors"
-      >
+      <DetailsToggle open={detailsOpen} onToggle={onToggleDetails}>
         {highImpact && <Warning size={14} weight="fill" aria-hidden className="text-danger" />}
         <span className={cx('font-medium', impactTone(impactBps))}>{impactBps !== undefined ? `${formatBps(impactBps)} impact` : ''}</span>
-        <motion.span aria-hidden animate={{ rotate: detailsOpen ? 180 : 0 }} transition={{ duration: 0.2 }} className="inline-flex">
-          <CaretDown size={14} weight="bold" />
-        </motion.span>
-        <span className="sr-only">{detailsOpen ? 'Hide' : 'Show'} details</span>
-      </button>
+      </DetailsToggle>
       {highImpact && (
         <span role="alert" className="sr-only">
           This trade moves the price by more than 5%. You will get noticeably less than the current rate.
         </span>
       )}
-    </div>
+    </SummaryRow>
   );
 }
 
-/** Stands in for the quote row before there is a quote, at the same height. */
-export function QuotePlaceholder({ loading }: { loading: boolean }) {
+/** Stands in for a summary row before there is anything to show, at the same height. */
+export function QuotePlaceholder({ loading, text = 'Enter an amount to see the rate' }: { loading: boolean; text?: string }) {
   return (
-    <div className={cx(ROW, 'border-line/70 bg-surface-2/25')}>
-      {loading ? (
-        <Skeleton className="h-3.5 w-40" />
-      ) : (
-        <span className="text-xs font-medium text-muted">Enter an amount to see the rate</span>
-      )}
-    </div>
+    <SummaryRow tone="muted">
+      {loading ? <Skeleton className="h-3.5 w-40" /> : <span className="text-xs font-medium text-muted">{text}</span>}
+    </SummaryRow>
   );
 }
 

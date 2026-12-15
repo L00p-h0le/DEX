@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatUnits, type Address } from 'viem';
 import { useConnection } from 'wagmi';
-import { AnimatePresence, motion } from 'motion/react';
-import { ArrowsDownUp, X } from '@phosphor-icons/react';
+import { motion } from 'motion/react';
+import { ArrowsDownUp } from '@phosphor-icons/react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
+import { OverlayPanel, STEP_BADGE } from '../ui/SummaryRow';
 import { TokenAmountInput } from '../token/TokenAmountInput';
 import { SettingsPopover } from '../SettingsPopover';
 import { QuoteBreakdown, QuotePlaceholder, QuoteRow, ViaBadge } from '../SwapDetails';
@@ -132,10 +133,8 @@ export function SwapCard({ defaultPair }: SwapCardProps) {
   };
 
   const needsApproval = allowance !== undefined && parsedIn !== undefined && allowance < parsedIn;
-  // approve → swap: the step shows as a badge on the button (CSS content, so the label stays clean)
+  // approve → swap: the step shows as a badge on the button
   const step = needsApproval ? '1/2' : inToken && approvedToken === inToken.address ? '2/2' : undefined;
-  const stepBadge =
-    'after:ml-1 after:rounded-full after:bg-black/15 after:px-2 after:py-0.5 after:font-mono after:text-[11px] after:leading-none after:content-[attr(data-step)]';
 
   const highImpact = impactBps !== undefined && impactBps >= 500n;
   const quoteReady = !!inToken && !!outToken && amountOut !== undefined && amountOut > 0n && parsedIn !== undefined && !isTyping;
@@ -156,7 +155,7 @@ export function SwapCard({ defaultPair }: SwapCardProps) {
     if (balanceIn !== undefined && parsedIn !== undefined && parsedIn > balanceIn) return disabled(`Insufficient ${inToken.symbol}`);
     if (needsApproval)
       return (
-        <Button fullWidth size="lg" loading={isApproving} onClick={handleApprove} data-step={step} className={stepBadge}>
+        <Button fullWidth size="lg" loading={isApproving} onClick={handleApprove} data-step={step} className={STEP_BADGE}>
           Approve {inToken.symbol}
         </Button>
       );
@@ -168,7 +167,7 @@ export function SwapCard({ defaultPair }: SwapCardProps) {
         loading={swapTx.isBusy}
         onClick={handleSwap}
         data-step={step}
-        className={step ? stepBadge : undefined}
+        className={step ? STEP_BADGE : undefined}
       >
         {highImpact ? 'Swap anyway: high price impact' : 'Swap'}
       </Button>
@@ -242,45 +241,21 @@ export function SwapCard({ defaultPair }: SwapCardProps) {
 
       <div className="mt-3">{action}</div>
 
-      <AnimatePresence>
-        {detailsOpen && quoteReady && minOut !== undefined && (
-          <motion.section
-            aria-label="Trade details"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
-            transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
-            onKeyDown={(e) => e.key === 'Escape' && setDetailsOpen(false)}
-            className="absolute inset-0 z-20 flex flex-col rounded-[16px] bg-surface"
-          >
-            <div className="flex items-center justify-between px-4 pt-3.5 pb-1">
-              <h2 className="m-0 text-sm font-semibold text-ink">Trade details</h2>
-              <button
-                type="button"
-                autoFocus
-                aria-label="Close details"
-                onClick={() => setDetailsOpen(false)}
-                className="size-8 rounded-lg grid place-items-center text-muted hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
-              >
-                <X size={16} weight="bold" aria-hidden />
-              </button>
-            </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
-              <QuoteBreakdown
-                tokenIn={inToken}
-                tokenOut={outToken}
-                amountIn={parsedIn}
-                amountOut={amountOut}
-                minOut={minOut}
-                impactBps={impactBps}
-                route={routeComplete ? routeTokens : [inToken, outToken]}
-                routesCompared={candidates.length}
-                slippageBps={slippageBps}
-              />
-            </div>
-          </motion.section>
+      <OverlayPanel open={detailsOpen && quoteReady && minOut !== undefined} title="Trade details" onClose={() => setDetailsOpen(false)}>
+        {quoteReady && minOut !== undefined && (
+          <QuoteBreakdown
+            tokenIn={inToken}
+            tokenOut={outToken}
+            amountIn={parsedIn}
+            amountOut={amountOut}
+            minOut={minOut}
+            impactBps={impactBps}
+            route={routeComplete ? routeTokens : [inToken, outToken]}
+            routesCompared={candidates.length}
+            slippageBps={slippageBps}
+          />
         )}
-      </AnimatePresence>
+      </OverlayPanel>
     </Card>
   );
 }
