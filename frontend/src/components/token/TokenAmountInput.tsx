@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { formatUnits, type Address } from 'viem';
 import { TokenPicker } from './TokenPicker';
 import { Skeleton } from '../ui/misc';
@@ -18,6 +19,10 @@ interface Props {
   loading?: boolean;
   /** show 50% / MAX shortcuts */
   showShortcuts?: boolean;
+  /** tighter padding and a fixed height, for the swap card */
+  compact?: boolean;
+  /** shown after the label, e.g. the route's hop tokens */
+  labelExtra?: ReactNode;
 }
 
 /** Amount field + token picker, the building block of swap and liquidity forms. */
@@ -32,6 +37,8 @@ export function TokenAmountInput({
   readOnly = false,
   loading = false,
   showShortcuts = true,
+  compact = false,
+  labelExtra,
 }: Props) {
   const inputId = `amount-${label.replace(/\s+/g, '-').toLowerCase()}`;
 
@@ -43,19 +50,25 @@ export function TokenAmountInput({
   return (
     <div
       className={cx(
-        'rounded-xl border border-line p-4 transition-colors',
+        'rounded-xl border border-line transition-colors',
+        compact ? 'px-3.5 py-3' : 'p-4',
         readOnly ? 'bg-surface-2/40' : 'bg-surface-2/65 focus-within:border-primary focus-within:bg-surface',
       )}
     >
-      <div className="flex justify-between items-center mb-2 text-xs font-medium text-muted">
-        <label htmlFor={inputId}>{label}</label>
+      <div className={cx('flex justify-between items-center gap-3 text-xs font-medium text-muted', compact ? 'h-6 mb-1' : 'mb-2')}>
+        <span className="flex min-w-0 shrink-0 items-center gap-2">
+          <label htmlFor={inputId} className="whitespace-nowrap">
+            {label}
+          </label>
+          {labelExtra}
+        </span>
         {token && balance !== undefined && (
-          <span className="flex items-center gap-1.5">
+          <span className="flex min-w-0 items-center gap-1.5">
             <button
               type="button"
               disabled={readOnly}
               onClick={() => fill(100n)}
-              className="font-mono tabular hover:text-ink disabled:hover:text-muted transition-colors cursor-pointer disabled:cursor-default"
+              className="min-w-0 truncate font-mono tabular hover:text-ink disabled:hover:text-muted transition-colors cursor-pointer disabled:cursor-default"
               title={readOnly ? undefined : 'Use full balance'}
             >
               Balance: {formatAmount(balance, token.decimals)}
@@ -82,9 +95,9 @@ export function TokenAmountInput({
         )}
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className={cx('flex items-center gap-3', compact && 'h-11')}>
         {loading ? (
-          <Skeleton className="h-10 flex-1" />
+          <Skeleton className={cx('flex-1', compact ? 'h-9' : 'h-10')} />
         ) : (
           <input
             id={inputId}
@@ -100,7 +113,9 @@ export function TokenAmountInput({
             }}
             className={cx(
               'flex-1 min-w-0 bg-transparent font-display font-bold tracking-tight tabular text-ink',
-              amount.length > 12 ? 'text-lg sm:text-2xl' : amount.length > 7 ? 'text-xl sm:text-3xl' : 'text-3xl',
+              compact
+                ? amount.length > 12 ? 'text-lg' : amount.length > 8 ? 'text-xl' : 'text-[1.75rem]'
+                : amount.length > 12 ? 'text-lg sm:text-2xl' : amount.length > 7 ? 'text-xl sm:text-3xl' : 'text-3xl',
               'focus:outline-none placeholder:text-muted/40',
             )}
           />

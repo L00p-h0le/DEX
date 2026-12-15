@@ -70,11 +70,9 @@ export function measureHeroAnchor(): HeroBox | null {
 export interface HandsLayout {
   /** n × 2 particle positions, page CSS px */
   xy: Float32Array;
-  /** the two fingertips, page CSS px: where the swap stream leaves and arrives */
+  /** the two fingertips, page CSS px */
   leftTip: [number, number];
   rightTip: [number, number];
-  /** half-height of the stream's arc, px: it flows around the card, not through it */
-  arc: number;
 }
 
 /**
@@ -152,6 +150,5 @@ export function layoutHands(
     xy,
     leftTip: place(LEFT_TIP[0], LEFT_TIP[1]),
     rightTip: place(RIGHT_TIP[0], RIGHT_TIP[1]),
-    arc: wide ? b.h * 0.56 : imgH * 0.25,
   };
 }

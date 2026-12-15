@@ -7,8 +7,6 @@
  * - Morphing. Every particle has a `from` and a `to` position (plus `param`/`accent` for the
  *   section shape). `uProgress` moves it between them with a per-particle delay and a swirl at
  *   mid-flight. The pair is the two sections around the scroll position (see scene.ts).
- * - The swap stream. While the hero card has a quote, ~10% of the hand dots leave the hands and
- *   flow from one fingertip to the other, arcing around the card (`uFlow`).
  * - A pulse that runs along each shape's `param` as its section scrolls (the trade sliding along
  *   the curve, the route lighting up).
  * - A transparent canvas, so the page's light or dark background shows through.
@@ -37,16 +35,10 @@ uniform float uLocalFrom;
 uniform float uLocalTo;
 uniform float uHeroFrom;   // 1 when the "from" shape is the hands
 uniform float uHeroTo;     // 1 when the "to" shape is the hands
-uniform float uFlow;
-uniform vec2 uFlowA;
-uniform vec2 uFlowB;
-uniform float uFlowArc;
 uniform float uDark;
 uniform float uStagger;
 uniform float uSwirl;
 uniform float uPulse;
-uniform float uStreamShare;
-uniform float uStreamSpeed;
 uniform float uDrift;
 uniform float uTwinkle;
 uniform float uHalo;
@@ -93,20 +85,6 @@ void main() {
   ) * flight * 0.05 * uSwirl * scatterRand;
   pos += vec2(swirl.x / aspect, swirl.y);
 
-  // The swap stream: a share of the hand dots flow fingertip to fingertip around the card
-  float pick = step(1.0 - uStreamShare, fract(aSeed.x * 7.13 + aSeed.y * 3.71)) * step(0.001, uStreamShare);
-  float fw = uFlow * pick * uHeroFrom * (1.0 - k);
-  float energy = 0.0;
-  if (fw > 0.001) {
-    float u = fract(uTime * (0.09 + 0.07 * aSeed.y) * uStreamSpeed + aSeed.x * 3.0);
-    float side = fract(aSeed.y * 13.7) > 0.5 ? 1.0 : -1.0;
-    vec2 p = mix(uFlowA, uFlowB, u);
-    p.y += side * sin(3.14159265 * u) * uFlowArc * (0.8 + 0.4 * fract(aSeed.x * 23.1));
-    p += vec2(cos(uTime * 2.0 + phase) / aspect, sin(uTime * 1.7 + phase)) * 0.004;
-    pos = mix(pos, p, fw);
-    energy += fw * 0.55 * smoothstep(0.0, 0.1, u) * smoothstep(1.0, 0.9, u);
-  }
-
   // Organic micro-orbit drift
   float orbitSpeed = mix(0.65, 1.35, aSeed.y);
   float driftAmp = mix(0.0014, 0.0068, layer) * uAmbient * uDrift;
@@ -120,7 +98,7 @@ void main() {
   // Section shapes: accents glow, and a pulse runs along the shape's path with scroll
   float accent = mix(aFrom.w, aTo.w, k);
   float pulse = mix(pulseAt(aFrom.z, uLocalFrom), pulseAt(aTo.z, uLocalTo), k);
-  energy += accent * 0.35 + pulse * 0.9 * uPulse + flight * 0.2;
+  float energy = accent * 0.35 + pulse * 0.9 * uPulse + flight * 0.2;
 
   float e = clamp(energy, 0.0, 1.2);
   float tw = 0.12 * uTwinkle * uAmbient;
@@ -155,9 +133,9 @@ void main() {
 
 const UNIFORMS = [
   'uResolution', 'uDpr', 'uTime', 'uPointSize', 'uProgress', 'uShiftFrom', 'uShiftTo', 'uLocalFrom', 'uLocalTo',
-  'uHeroFrom', 'uFlow', 'uFlowA', 'uFlowB', 'uFlowArc', 'uDark',
+  'uHeroFrom', 'uDark',
   'uAmbient', 'uStop0', 'uStop1', 'uStop2', 'uStop3', 'uStop4',
-  'uHeroTo', 'uStagger', 'uSwirl', 'uPulse', 'uStreamShare', 'uStreamSpeed', 'uDrift', 'uTwinkle', 'uHalo',
+  'uHeroTo', 'uStagger', 'uSwirl', 'uPulse', 'uDrift', 'uTwinkle', 'uHalo',
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
@@ -233,7 +211,6 @@ export class DotEngine {
   private raf = 0;
   private disposed = false;
   private readonly start = performance.now();
-  private last = performance.now();
 
   constructor(canvas: HTMLCanvasElement, cloud: ParticleCloudData, options: DotEngineOptions) {
     this.canvas = canvas;
@@ -300,7 +277,6 @@ export class DotEngine {
   private readonly onVisibility = () => {
     cancelAnimationFrame(this.raf);
     if (!document.hidden && !this.disposed) {
-      this.last = performance.now();
       this.raf = requestAnimationFrame(this.frame);
     }
   };
@@ -367,15 +343,11 @@ export class DotEngine {
   private readonly frame = (now: number) => {
     if (this.disposed) return;
     const gl = this.gl;
-    const dt = (now - this.last) / 1000;
-    this.last = now;
     const t = this.seconds(now);
 
     readScroll(Array.from(document.querySelectorAll<HTMLElement>('[data-dot-section]')), this.height);
     this.syncHands();
     const st = shaderSettings.get();
-    const flowTarget = scene.flowPreview ? 1 : scene.flowTarget;
-    scene.flow += (flowTarget - scene.flow) * (1 - Math.exp(-3 * Math.min(dt, 0.1)));
 
     const from = Math.min(SECTIONS.length - 1, Math.floor(scene.s));
     const to = Math.min(SECTIONS.length - 1, from + 1);
@@ -399,10 +371,6 @@ export class DotEngine {
 
     const u = this.u;
     const scrollShift = -window.scrollY / this.height;
-    const hands = this.hands;
-    const toUv = (p: [number, number]): [number, number] => [p[0] / this.width, p[1] / this.height + scrollShift];
-    const flowA = hands ? toUv(hands.leftTip) : [0.4, 0.5];
-    const flowB = hands ? toUv(hands.rightTip) : [0.6, 0.5];
 
     gl.uniform2f(u.uResolution, this.canvas.width, this.canvas.height);
     gl.uniform1f(u.uDpr, this.dpr);
@@ -415,18 +383,12 @@ export class DotEngine {
     gl.uniform1f(u.uLocalTo, scene.local[to]);
     gl.uniform1f(u.uHeroFrom, SECTIONS[from] === 'hands' ? 1 : 0);
     gl.uniform1f(u.uHeroTo, SECTIONS[to] === 'hands' ? 1 : 0);
-    gl.uniform1f(u.uFlow, this.reducedMotion ? 0 : scene.flow);
-    gl.uniform2f(u.uFlowA, flowA[0], flowA[1]);
-    gl.uniform2f(u.uFlowB, flowB[0], flowB[1]);
-    gl.uniform1f(u.uFlowArc, (hands ? hands.arc / this.height : 0.2) * st.streamArc);
     gl.uniform1f(u.uDark, document.documentElement.classList.contains('dark') ? 1 : 0);
 
     gl.uniform1f(u.uAmbient, this.reducedMotion || !st.ambient ? 0 : 1);
     gl.uniform1f(u.uStagger, st.stagger);
     gl.uniform1f(u.uSwirl, st.swirl);
     gl.uniform1f(u.uPulse, st.pulse);
-    gl.uniform1f(u.uStreamShare, st.streamShare);
-    gl.uniform1f(u.uStreamSpeed, st.streamSpeed);
     gl.uniform1f(u.uDrift, st.drift);
     gl.uniform1f(u.uTwinkle, st.twinkle);
     gl.uniform1f(u.uHalo, st.halo ? 1 : 0);

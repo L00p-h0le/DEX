@@ -1,7 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ArrowCounterClockwise, Check, Copy, SlidersHorizontal, Sparkle, X } from '@phosphor-icons/react';
 import { cx } from '../../utils/cx';
-import { scene } from './scene';
 import {
   DEFAULT_SETTINGS,
   PALETTES,
@@ -20,7 +19,6 @@ type SliderKey = keyof typeof RANGES;
 const GROUPS: { title: string; sliders: [SliderKey, string][]; toggles?: [keyof ShaderSettings & ('ambient' | 'halo'), string][] }[] = [
   { title: 'Dots', sliders: [['particles', 'Particles (mobile: half)'], ['dotSize', 'Dot size'], ['drift', 'Drift'], ['twinkle', 'Twinkle']], toggles: [['ambient', 'Ambient motion']] },
   { title: 'Hands', sliders: [['handsScale', 'Size'], ['handsGap', 'Gap around the card (px)'], ['handsOffsetY', 'Vertical offset']], toggles: [['halo', 'Halo dust']] },
-  { title: 'Swap stream', sliders: [['streamShare', 'Share of dots'], ['streamSpeed', 'Speed'], ['streamArc', 'Arc height']] },
   { title: 'Scroll morph', sliders: [['stagger', 'Stagger'], ['swirl', 'Swirl'], ['pulse', 'Pulse along shapes'], ['shapeSize', 'Shape size']] },
 ];
 
@@ -32,14 +30,6 @@ export default function ShaderTuner() {
   const s = useShaderSettings();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [preview, setPreview] = useState(false);
-
-  useEffect(() => {
-    scene.flowPreview = preview;
-    return () => {
-      scene.flowPreview = false;
-    };
-  }, [preview]);
 
   const set = (patch: Partial<ShaderSettings>) => shaderSettings.set(patch);
   const json = JSON.stringify(s, null, 2);
@@ -134,9 +124,6 @@ export default function ShaderTuner() {
                     </button>
                   ))}
                 </div>
-              )}
-              {g.title === 'Swap stream' && (
-                <Toggle label="Preview stream (no quote needed)" checked={preview} onChange={setPreview} />
               )}
               {g.toggles?.map(([key, label]) => (
                 <Toggle key={key} label={label} checked={s[key]} onChange={(v) => set({ [key]: v })} />

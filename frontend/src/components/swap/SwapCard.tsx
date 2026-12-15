@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { formatUnits, type Address } from 'viem';
 import { useConnection } from 'wagmi';
-import { motion } from 'motion/react';
-import { ArrowsDownUp } from '@phosphor-icons/react';
+import { AnimatePresence, motion } from 'motion/react';
+import { ArrowsDownUp, X } from '@phosphor-icons/react';
 import { Card } from '../ui/Card';
 import { Button } from '../ui/Button';
-import { Stepper, type Step } from '../ui/misc';
 import { TokenAmountInput } from '../token/TokenAmountInput';
 import { SettingsPopover } from '../SettingsPopover';
-import { SwapDetails } from '../SwapDetails';
-import { RouteCurve } from '../RouteCurve';
+import { QuoteBreakdown, QuotePlaceholder, QuoteRow, ViaBadge } from '../SwapDetails';
 import { WalletButton } from '../wallet/WalletButton';
 import { ROUTER_ABI } from '../../constants/abi';
 import { useDeployment } from '../../hooks/useDeployment';
@@ -28,20 +26,20 @@ import { bestRoute, findPaths, routeImpactBps, routeMidPrice } from '../../utils
 import type { Token } from '../../config/deployments';
 import { parseAmount, trimDecimals } from '../../utils/format';
 
-export type SwapActivity = 'idle' | 'quoting' | 'quoted';
-
 interface SwapCardProps {
   /**
    * Pair shown while the URL names none (token symbols or addresses). The pair lives in the URL
    * (/swap?in=USDC&out=WETH): shareable, survives reload.
    */
   defaultPair?: { in?: string; out?: string };
-  /** Reports what the card is doing, e.g. to animate a background. */
-  onActivity?: (activity: SwapActivity) => void;
 }
 
-/** The swap form: token inputs, routing, quote details and the approve/swap action. */
-export function SwapCard({ defaultPair, onActivity }: SwapCardProps) {
+/**
+ * The swap form: token inputs, routing, quote and the approve/swap action. Its height never
+ * changes: the quote is one fixed row, the approve → swap steps are a badge on the button, and the
+ * full breakdown opens as a panel over the card.
+ */
+export function SwapCard({ defaultPair }: SwapCardProps) {
   const { address: account } = useConnection();
   const { deployment, isWrongNetwork } = useDeployment();
   const { slippageBps } = useSettings();
@@ -65,7 +63,7 @@ export function SwapCard({ defaultPair, onActivity }: SwapCardProps) {
   const [amountIn, setAmountIn] = useState('');
   const [flips, setFlips] = useState(0);
   const [approvedToken, setApprovedToken] = useState<string>();
-  const [showCurve, setShowCurve] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const { token: inToken } = useToken(tokenInAddr);
   const { token: outToken } = useToken(tokenOutAddr);
@@ -134,18 +132,13 @@ export function SwapCard({ defaultPair, onActivity }: SwapCardProps) {
   };
 
   const needsApproval = allowance !== undefined && parsedIn !== undefined && allowance < parsedIn;
-  const showSteps = !!inToken && (needsApproval || approvedToken === inToken.address);
-  const steps: Step[] = inToken
-    ? [
-        { label: `Approve ${inToken.symbol}`, state: needsApproval ? 'active' : 'done' },
-        { label: 'Swap', state: needsApproval ? 'todo' : 'active' },
-      ]
-    : [];
+  // approve → swap: the step shows as a badge on the button (CSS content, so the label stays clean)
+  const step = needsApproval ? '1/2' : inToken && approvedToken === inToken.address ? '2/2' : undefined;
+  const stepBadge =
+    'after:ml-1 after:rounded-full after:bg-black/15 after:px-2 after:py-0.5 after:font-mono after:text-[11px] after:leading-none after:content-[attr(data-step)]';
 
   const highImpact = impactBps !== undefined && impactBps >= 500n;
   const quoteReady = !!inToken && !!outToken && amountOut !== undefined && amountOut > 0n && parsedIn !== undefined && !isTyping;
-  const activity: SwapActivity = quoteReady ? 'quoted' : amountIn && parsedIn !== 0n ? 'quoting' : 'idle';
-  useEffect(() => onActivity?.(activity), [activity, onActivity]);
 
   const action = (() => {
     if (!account) return <WalletButton fullWidth size="lg" />;
@@ -163,26 +156,38 @@ export function SwapCard({ defaultPair, onActivity }: SwapCardProps) {
     if (balanceIn !== undefined && parsedIn !== undefined && parsedIn > balanceIn) return disabled(`Insufficient ${inToken.symbol}`);
     if (needsApproval)
       return (
-        <Button fullWidth size="lg" loading={isApproving} onClick={handleApprove}>
+        <Button fullWidth size="lg" loading={isApproving} onClick={handleApprove} data-step={step} className={stepBadge}>
           Approve {inToken.symbol}
         </Button>
       );
     return (
-      <Button fullWidth size="lg" variant={highImpact ? 'danger' : 'primary'} loading={swapTx.isBusy} onClick={handleSwap}>
+      <Button
+        fullWidth
+        size="lg"
+        variant={highImpact ? 'danger' : 'primary'}
+        loading={swapTx.isBusy}
+        onClick={handleSwap}
+        data-step={step}
+        className={step ? stepBadge : undefined}
+      >
         {highImpact ? 'Swap anyway: high price impact' : 'Swap'}
       </Button>
     );
   })();
 
+  const routeComplete = !!route && routeTokens.length === route.path.length;
+  const quoteLoading = !!parsedIn && !!path && (isTyping || (isQuoting && !amounts));
+
   return (
-    <Card variant="bezel">
-      <div className="flex items-center justify-between mb-4">
+    <Card variant="bezel" padded={false} innerClassName="relative p-4">
+      <div className="flex items-center justify-between mb-3">
         <span className="text-xs font-medium text-muted">Slippage {slippageBps / 100}%</span>
         <SettingsPopover />
       </div>
 
-      <div className="relative flex flex-col gap-2">
+      <div className="relative flex flex-col gap-1.5">
         <TokenAmountInput
+          compact
           label="You pay"
           amount={amountIn}
           onAmountChange={setAmountIn}
@@ -199,17 +204,19 @@ export function SwapCard({ defaultPair, onActivity }: SwapCardProps) {
             onClick={flip}
             animate={{ rotate: flips * 180 }}
             transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-            className="size-10 rounded-xl grid place-items-center bg-surface text-ink border border-line shadow-card hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
+            className="size-9 rounded-xl grid place-items-center bg-surface text-ink border border-line shadow-card hover:border-primary/50 hover:text-primary transition-colors cursor-pointer"
           >
-            <ArrowsDownUp size={18} weight="bold" aria-hidden />
+            <ArrowsDownUp size={16} weight="bold" aria-hidden />
           </motion.button>
         </div>
 
         <TokenAmountInput
+          compact
           label="You receive"
+          labelExtra={quoteReady && routeComplete ? <ViaBadge route={routeTokens} /> : undefined}
           amount={quoteReady ? trimDecimals(formatUnits(amountOut, outToken.decimals)) : ''}
           readOnly
-          loading={!!parsedIn && !!path && (isTyping || (isQuoting && !amounts))}
+          loading={quoteLoading}
           token={outToken}
           onTokenChange={selectOut}
           otherToken={tokenInAddr}
@@ -217,50 +224,63 @@ export function SwapCard({ defaultPair, onActivity }: SwapCardProps) {
         />
       </div>
 
-      {quoteReady && minOut !== undefined && (
-        <div className="mt-3">
-          <SwapDetails
+      <div className="mt-2.5">
+        {quoteReady ? (
+          <QuoteRow
             tokenIn={inToken}
             tokenOut={outToken}
-            amountIn={parsedIn}
-            amountOut={amountOut}
-            minOut={minOut}
             midPrice={midPrice}
             impactBps={impactBps}
-            route={routeTokens.length === route?.path.length ? routeTokens : [inToken, outToken]}
-            routesCompared={candidates.length}
-            slippageBps={slippageBps}
+            highImpact={highImpact}
+            detailsOpen={detailsOpen}
+            onToggleDetails={() => setDetailsOpen((v) => !v)}
           />
-          {route && routeTokens.length === route.path.length && (
-            <div className="mt-2.5">
+        ) : (
+          <QuotePlaceholder loading={quoteLoading} />
+        )}
+      </div>
+
+      <div className="mt-3">{action}</div>
+
+      <AnimatePresence>
+        {detailsOpen && quoteReady && minOut !== undefined && (
+          <motion.section
+            aria-label="Trade details"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18, ease: [0.32, 0.72, 0, 1] }}
+            onKeyDown={(e) => e.key === 'Escape' && setDetailsOpen(false)}
+            className="absolute inset-0 z-20 flex flex-col rounded-[16px] bg-surface"
+          >
+            <div className="flex items-center justify-between px-4 pt-3.5 pb-1">
+              <h2 className="m-0 text-sm font-semibold text-ink">Trade details</h2>
               <button
                 type="button"
-                aria-expanded={showCurve}
-                onClick={() => setShowCurve((v) => !v)}
-                className="text-xs font-medium text-primary hover:underline cursor-pointer"
+                autoFocus
+                aria-label="Close details"
+                onClick={() => setDetailsOpen(false)}
+                className="size-8 rounded-lg grid place-items-center text-muted hover:text-ink hover:bg-surface-2 transition-colors cursor-pointer"
               >
-                {showCurve ? 'Hide' : 'Show'} trade on the curve
+                <X size={16} weight="bold" aria-hidden />
               </button>
-              {showCurve && (
-                <div className="mt-3 rounded-xl border border-line bg-surface-2/30 p-3.5">
-                  <RouteCurve route={route} tokens={routeTokens} />
-                </div>
-              )}
             </div>
-          )}
-        </div>
-      )}
-
-      {highImpact && quoteReady && (
-        <p role="alert" className="mt-3 mb-0 rounded-xl border border-danger/30 bg-danger/10 text-danger font-medium text-sm p-3.5">
-          This trade moves the price by more than 5%. You will get noticeably less than the current rate.
-        </p>
-      )}
-
-      <div className="mt-4">
-        {showSteps && <Stepper steps={steps} />}
-        {action}
-      </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+              <QuoteBreakdown
+                tokenIn={inToken}
+                tokenOut={outToken}
+                amountIn={parsedIn}
+                amountOut={amountOut}
+                minOut={minOut}
+                impactBps={impactBps}
+                route={routeComplete ? routeTokens : [inToken, outToken]}
+                routesCompared={candidates.length}
+                slippageBps={slippageBps}
+              />
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
     </Card>
   );
 }

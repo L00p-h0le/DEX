@@ -66,11 +66,6 @@ export const scene = {
   s: 0,
   /** per-section scroll progress through its pinned area */
   local: new Array<number>(SECTIONS.length).fill(0),
-  /** 0..1, eased toward `flowTarget`: dots streaming between the hands while a quote is live */
-  flow: 0,
-  flowTarget: 0,
-  /** the tuner's "Preview stream": run the stream without a quote */
-  flowPreview: false,
   /** pointer in CSS pixels (or off-screen) */
   pointer: { x: -1e4, y: -1e4 },
 };

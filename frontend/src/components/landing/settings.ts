@@ -43,11 +43,6 @@ export interface ShaderSettings {
   handsOffsetY: number;
   /** show the halo dust around the hands */
   halo: boolean;
-  /** share of hand dots that join the swap stream */
-  streamShare: number;
-  streamSpeed: number;
-  /** stream arc height multiplier */
-  streamArc: number;
   /** how spread out particle departures are during a morph, 0..0.8 */
   stagger: number;
   /** swirl strength mid-morph */
@@ -73,9 +68,6 @@ export const DEFAULT_SETTINGS: ShaderSettings = {
   handsGap: 0,
   handsOffsetY: 0,
   halo: true,
-  streamShare: 0.1,
-  streamSpeed: 1,
-  streamArc: 1,
   stagger: 0.4,
   swirl: 1,
   pulse: 1,
@@ -94,9 +86,6 @@ export const RANGES: Record<NumericKey, { min: number; max: number; step: number
   handsScale: { min: 0.6, max: 1.6, step: 0.05 },
   handsGap: { min: -120, max: 200, step: 4 },
   handsOffsetY: { min: -0.4, max: 0.4, step: 0.01 },
-  streamShare: { min: 0, max: 0.4, step: 0.01 },
-  streamSpeed: { min: 0.2, max: 3, step: 0.1 },
-  streamArc: { min: 0.2, max: 1.6, step: 0.05 },
   stagger: { min: 0, max: 0.8, step: 0.05 },
   swirl: { min: 0, max: 3, step: 0.1 },
   pulse: { min: 0, max: 2, step: 0.1 },

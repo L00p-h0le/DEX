@@ -1,13 +1,13 @@
-import { lazy, Suspense, useCallback, type ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useReducedMotion } from 'motion/react';
 import { ArrowRight, ArrowUp, ArrowUpRight } from '@phosphor-icons/react';
-import { SwapCard, type SwapActivity } from '../components/swap/SwapCard';
+import { SwapCard } from '../components/swap/SwapCard';
 import { Button } from '../components/ui/Button';
 import { ButtonLink } from '../components/ui/ButtonLink';
 import { Stat } from '../components/ui/misc';
 import { cx } from '../utils/cx';
-import { scene, type SectionId } from '../components/landing/scene';
+import { type SectionId } from '../components/landing/scene';
 import { tunerEnabled, useShaderSettings } from '../components/landing/settings';
 import { usePoolStats } from '../hooks/usePoolStats';
 import { useVolume24h } from '../hooks/useVolume24h';
@@ -33,9 +33,6 @@ const toTop = () => window.scrollTo({ top: 0, behavior: 'smooth' });
 export function SwapPage() {
   const reducedMotion = !!useReducedMotion();
   const [, setParams] = useSearchParams();
-  const onActivity = useCallback((a: SwapActivity) => {
-    scene.flowTarget = a === 'quoted' ? 1 : a === 'quoting' ? 0.4 : 0;
-  }, []);
   const tryMultiHop = () => {
     setParams({ in: 'USDC', out: 'WBTC' }, { replace: true });
     toTop();
@@ -55,8 +52,8 @@ export function SwapPage() {
         <h1 id="hero-title" className="m-0 mb-6 text-center font-display font-bold text-4xl sm:text-5xl tracking-tight text-ink">
           Swap
         </h1>
-        <div data-hero-card className="w-full max-w-md">
-          <SwapCard defaultPair={{ in: 'USDC', out: 'WETH' }} onActivity={onActivity} />
+        <div data-hero-card className="w-full max-w-[25rem]">
+          <SwapCard defaultPair={{ in: 'USDC', out: 'WETH' }} />
         </div>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
           <ButtonLink to="/pools" variant="outline">
