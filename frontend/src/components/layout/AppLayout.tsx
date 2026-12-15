@@ -1,4 +1,5 @@
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { useSyncExternalStore, type ComponentProps, type CSSProperties } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { motion } from 'motion/react';
 import { Toaster } from 'react-hot-toast';
 import { ArrowUpRight, Moon, Sun } from '@phosphor-icons/react';
@@ -8,6 +9,7 @@ import { BlockRefresher } from '../BlockRefresher';
 import { TxModal } from '../tx/TxModal';
 import { useTheme } from '../../hooks/useTheme';
 import { cx } from '../../utils/cx';
+import PillNav from './PillNav';
 
 const NAV = [
   { to: '/swap', label: 'Swap' },
@@ -17,42 +19,62 @@ const NAV = [
   { to: '/faucet', label: 'Faucet' },
 ] as const;
 
-function NavItems({ className, pillId }: { className?: string; pillId: string }) {
+/** Lets PillNav render react-router links: it passes `href`, the router wants `to`. */
+function RouterLink({ href, ...rest }: { href: string } & Omit<ComponentProps<typeof Link>, 'to'>) {
+  return <Link to={href} {...rest} />;
+}
+
+/** The nav item for the current page: nested routes count, and liquidity lives under Pools. */
+function activeNavHref(pathname: string): string {
+  if (pathname.startsWith('/liquidity')) return '/pools';
+  return NAV.find((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))?.to ?? '';
+}
+
+/** "Wide": room for logo · nav · wallet controls on one row. */
+const WIDE = '(min-width: 1280px)';
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia(WIDE);
+      mq.addEventListener('change', cb);
+      return () => mq.removeEventListener('change', cb);
+    },
+    () => window.matchMedia(WIDE).matches,
+    () => true,
+  );
+}
+
+/** The main nav: React Bits' PillNav, dressed in the site's tokens. */
+function MainNav({ size }: { size: 'sm' | 'md' }) {
   const { pathname } = useLocation();
-  // the add/remove liquidity screen is reached from Pools and Positions, so it lives under Pools
-  const isLiquidity = pathname.startsWith('/liquidity');
+  const { theme } = useTheme();
   return (
-    <nav aria-label="Main" className={className}>
-      {NAV.map((item) => (
-        <NavLink
-          key={item.to}
-          to={item.to}
-          className={({ isActive }) => {
-            const active = isActive || (isLiquidity && item.to === '/pools');
-            return cx(
-              'relative px-2.5 sm:px-3.5 py-1.5 rounded-lg font-display font-medium text-xs sm:text-sm transition-colors whitespace-nowrap no-underline',
-              active ? 'text-ink font-semibold' : 'text-muted hover:text-ink',
-            );
-          }}
-        >
-          {({ isActive }) => {
-            const active = isActive || (isLiquidity && item.to === '/pools');
-            return (
-              <>
-                {active && (
-                  <motion.span
-                    layoutId={pillId}
-                    transition={{ type: 'spring', stiffness: 420, damping: 34 }}
-                    className="absolute inset-0 rounded-lg bg-surface shadow-soft border border-line/70"
-                  />
-                )}
-                <span className="relative z-10">{item.label}</span>
-              </>
-            );
-          }}
-        </NavLink>
-      ))}
-    </nav>
+    <PillNav
+      items={NAV.map(({ to, label }) => ({ label, href: to }))}
+      activeHref={activeNavHref(pathname)}
+      linkComponent={RouterLink}
+      theme={theme}
+      size={size}
+      itemStyle="pill"
+      hoverEffect="fill"
+      indicator="dot"
+      collapse={size === 'md' ? 'never' : 'auto'}
+      highlightColor="var(--primary)"
+      highlightTextColor="var(--on-accent)"
+      barColor="color-mix(in srgb, var(--surface-2) 80%, transparent)"
+      textColor="var(--ink)"
+      style={
+        {
+          '--pn-edge': 'var(--line)',
+          '--pn-ring': 'var(--primary)',
+          '--pn-solid': 'var(--surface)',
+          '--pn-row-hover': 'var(--primary-soft)',
+          '--pn-tile': 'linear-gradient(180deg, var(--surface) 0%, var(--surface-2) 100%)',
+          '--pn-tile-rim': 'inset 0 0 0 1px var(--line), 0 4px 10px -6px rgb(42 12 27 / 0.25)',
+          '--pn-shadow': 'var(--shadow-card)',
+        } as CSSProperties
+      }
+    />
   );
 }
 
@@ -86,7 +108,7 @@ function Logo() {
 
 export function AppLayout() {
   const location = useLocation();
-  // The landing page (/) is full-bleed with its own footer and a dot-field background
+  const wide = useWide();
   // the swap page is the shader page: transparent header, full-bleed main, its own footer
   const isShaderPage = location.pathname === '/swap';
 
@@ -112,22 +134,24 @@ export function AppLayout() {
           isShaderPage ? 'bg-surface/40 border-b border-transparent' : 'bg-surface/80 border-b border-line',
         )}
       >
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-5">
+        {/* logo in the left corner, nav centred, wallet controls in the right corner (theme last) */}
+        <div className="flex xl:grid xl:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3 px-4 sm:px-6 py-3">
+          <div className="justify-self-start">
             <Logo />
-            <NavItems pillId="nav-desktop" className="hidden md:flex items-center gap-1 bg-surface-2/75 p-1 rounded-xl border border-line" />
           </div>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
+          {wide && <MainNav size="md" />}
+          <div className="justify-self-end flex items-center gap-2">
             <NetworkBadge />
             <WalletButton />
+            <ThemeToggle />
           </div>
         </div>
-        {/* mobile nav */}
-        <NavItems
-          pillId="nav-mobile"
-          className="md:hidden flex items-center justify-between gap-0.5 overflow-x-auto px-4 pb-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>a]:shrink-0"
-        />
+        {/* narrow screens: the nav gets its own row (and folds into a menu if even that's too tight) */}
+        {!wide && (
+          <div className="flex justify-center overflow-x-clip px-4 pb-2.5">
+            <MainNav size="sm" />
+          </div>
+        )}
       </header>
 
       {isShaderPage ? (

@@ -65,7 +65,7 @@ export function LiquidityPage() {
         description="Deposit both tokens of a pair to earn 0.3% of every trade through it, paid pro-rata to LP token holders."
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] items-start">
         <Card variant="bezel" className="max-w-xl w-full">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div className="flex items-center gap-2">
