@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { SHAPE_BUILDERS, type DotShape } from './shapes';
-import { anchorFor, currentScrollY, projectThrough, readScroll, scene, SECTIONS, type SectionId } from './scene';
+import { currentScrollY, placeShape, projectThrough, readScroll, scene, SECTIONS, type SectionId } from './scene';
 import { layoutHands, measureHeroAnchor, PARTICLE_FLOATS_PER_VERTEX, type HandsLayout, type ParticleCloudData } from './hands/layout';
 import { hexToRgb, shaderSettings, stopsOf } from './settings';
 
@@ -81,7 +81,7 @@ export function DotCanvas2D({ cloud, reducedMotion }: { cloud?: ParticleCloudDat
       const shape = shapes[id];
       if (!shape || alpha <= 0) return;
       const st = shaderSettings.get();
-      const anchor = anchorFor(id, w, { size: st.shapeSize, side: st.shapeSide });
+      const anchor = placeShape(id, w, h, { size: st.shapeSize, side: st.shapeSide });
       for (let i = 0; i < n; i++) {
         const [x, y] = projectThrough(anchor, w, h, shape.positions[i * 3], shape.positions[i * 3 + 1]);
         const [jx, jy] = drift(i, t);

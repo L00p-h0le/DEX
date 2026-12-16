@@ -15,7 +15,7 @@
  * - A transparent canvas, so the page's light or dark background shows through.
  */
 import { SHAPE_BUILDERS, type DotShape } from './shapes';
-import { anchorFor, currentScrollY, pathInto, projectThrough, readScroll, scene, SECTIONS, type SectionId } from './scene';
+import { currentScrollY, pathInto, placeShape, projectThrough, readScroll, scene, SECTIONS, type Anchor, type SectionId } from './scene';
 import { layoutHands, measureHeroAnchor, PARTICLE_FLOATS_PER_VERTEX, type HandsLayout, type ParticleCloudData } from './hands/layout';
 import { hexToRgb, shaderSettings, stopsOf } from './settings';
 
@@ -327,8 +327,8 @@ export class DotEngine {
     this.slotKeys = ['', '']; // force re-upload of any slot holding the hands
   }
 
-  /** Writes section `id`'s target positions (viewport UV) into a slot. */
-  private fill(id: SectionId, out: Float32Array) {
+  /** Writes section `id`'s target positions (viewport UV) into a slot, placed through `a`. */
+  private fill(id: SectionId, out: Float32Array, a: Anchor) {
     const { width: w, height: h, n } = this;
     if (id === 'hands') {
       const xy = this.hands?.xy;
@@ -342,8 +342,6 @@ export class DotEngine {
       return;
     }
     const shape = this.shapes[id]!;
-    const st = shaderSettings.get();
-    const a = anchorFor(id, w, { size: st.shapeSize, side: st.shapeSide });
     for (let i = 0; i < n; i++) {
       const [px, py] = projectThrough(a, w, h, shape.positions[i * 3], shape.positions[i * 3 + 1]);
       out[i * 4] = px / w;
@@ -355,11 +353,13 @@ export class DotEngine {
 
   private upload(slot: 0 | 1, id: SectionId) {
     const { shapeSize, shapeSide } = shaderSettings.get();
-    const key = `${id}@${this.width}x${this.height}:${shapeSize}${shapeSide}`;
+    // a shape placed by a DOM slot (the footer's mark) moves with the layout: the anchor is in the key
+    const a = placeShape(id, this.width, this.height, { size: shapeSize, side: shapeSide });
+    const key = `${id}@${this.width}x${this.height}:${[a.x, a.y, a.w, a.h].map((v) => v.toFixed(4)).join(',')}`;
     if (this.slotKeys[slot] === key) return;
     this.slotKeys[slot] = key;
     const data = slot === 0 ? this.fromData : this.toData;
-    this.fill(id, data);
+    this.fill(id, data, a);
     this.gl.bindBuffer(this.gl.ARRAY_BUFFER, slot === 0 ? this.fromBuffer : this.toBuffer);
     this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, data);
   }

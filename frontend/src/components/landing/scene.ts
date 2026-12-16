@@ -46,6 +46,29 @@ export function anchorFor(id: SectionId, viewportWidth: number, tuning: ShapeTun
   return scaled(tuning.side === 'left' ? { ...FEATURE_DESKTOP, x: 1 - FEATURE_DESKTOP.x - FEATURE_DESKTOP.w } : FEATURE_DESKTOP, tuning.size);
 }
 
+/**
+ * A section can mark the space its shape should fill with `[data-dot-slot="<id>"]` (the footer
+ * does: the mark sits in the space above its card, whatever the card's height). Measured against
+ * its section, so the anchor doesn't move while the section scrolls by. Null when there's no slot,
+ * or it's too small to draw in.
+ */
+export function measureSlot(id: SectionId, viewportWidth: number, viewportHeight: number, tuning: ShapeTuning = { size: 1, side: 'right' }): Anchor | null {
+  if (typeof document === 'undefined') return null;
+  const slot = document.querySelector<HTMLElement>(`[data-dot-slot="${id}"]`);
+  const section = slot?.closest<HTMLElement>('[data-dot-section]');
+  if (!slot || !section) return null;
+  const r = slot.getBoundingClientRect();
+  const s = section.getBoundingClientRect();
+  if (r.height < 48 || r.width < 48) return null;
+  // a margin inside the slot, so the mark doesn't touch the card or the top of the screen
+  return scaled({ x: r.left / viewportWidth, y: (r.top - s.top) / viewportHeight, w: r.width / viewportWidth, h: r.height / viewportHeight, contain: true }, 0.82 * tuning.size);
+}
+
+/** Where section `id`'s shape goes: its slot when it marks one, else its fixed anchor. */
+export function placeShape(id: SectionId, viewportWidth: number, viewportHeight: number, tuning?: ShapeTuning): Anchor {
+  return measureSlot(id, viewportWidth, viewportHeight, tuning) ?? anchorFor(id, viewportWidth, tuning);
+}
+
 /** Maps a shape point in [-1, 1]² to viewport CSS px through an anchor. */
 export function projectThrough(a: Anchor, w: number, h: number, x: number, y: number): [number, number] {
   let bw = a.w * w;

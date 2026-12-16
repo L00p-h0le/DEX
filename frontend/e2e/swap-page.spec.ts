@@ -56,11 +56,11 @@ test.describe('swap page (swap card + dot shader + features)', () => {
 
     // the closing panel is the end of the stage: jump to the bottom of the page
     await page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)');
-    await expect(page.getByRole('heading', { name: 'Start trading' })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'Ready to swap on open curve math?' })).toBeVisible({ timeout: 15_000 });
     // ScrollSmoother eases the view after the jump: click once it has caught up with the scroll
     await page.waitForFunction(SETTLED, undefined, { timeout: 15_000 });
-    await clickInPlace(page, page.getByRole('link', { name: 'Explore pools' }).last());
-    await expect(page).toHaveURL(/\/pools$/);
+    await clickInPlace(page, page.getByRole('link', { name: 'Get Test Tokens', exact: true }));
+    await expect(page).toHaveURL(/\/faucet$/);
     expect(errors).toEqual([]);
   });
 
@@ -86,7 +86,7 @@ test.describe('swap page (swap card + dot shader + features)', () => {
     // no pinned stage: the features are plain stacked sections, all of them visible
     await page.mouse.wheel(0, 3000);
     await expect(page.getByRole('heading', { name: 'Smart routing' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Start trading' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ready to swap on open curve math?' })).toBeVisible();
     await context.close();
   });
 });

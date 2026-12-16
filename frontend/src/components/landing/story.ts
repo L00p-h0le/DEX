@@ -118,21 +118,28 @@ function revealHero(root: HTMLElement): gsap.Context {
 function textIn(panel: HTMLElement): gsap.core.Timeline {
   const part = (name: string) => [...panel.querySelectorAll<HTMLElement>(`[data-part="${name}"]`)];
   const tl = gsap.timeline();
+  // a card holding the copy (the footer's call to action) rises in first, its copy just after
+  const card = part('card');
+  const lead = card.length ? 0.15 : 0;
+  if (card.length) {
+    gsap.set(card, { autoAlpha: 0, y: 48 });
+    tl.to(card, { autoAlpha: 1, y: 0, duration: 0.45, ease: 'power3.out' }, 0);
+  }
   const index = part('index');
   if (index.length) {
     gsap.set(index, { autoAlpha: 0, y: 14 });
-    tl.to(index, { autoAlpha: 1, y: 0, duration: 0.25, ease: 'power2.out' }, 0);
+    tl.to(index, { autoAlpha: 1, y: 0, duration: 0.25, ease: 'power2.out' }, lead);
   }
   for (const title of part('title')) {
     const split = SplitText.create(title, { type: 'lines', mask: 'lines' });
     padMasks(split.masks);
     gsap.set(split.lines, { yPercent: 115 });
-    tl.to(split.lines, { yPercent: 0, duration: 0.45, stagger: 0.06, ease: 'power3.out' }, 0.02);
+    tl.to(split.lines, { yPercent: 0, duration: 0.45, stagger: 0.06, ease: 'power3.out' }, lead + 0.02);
   }
   const rest = [...part('desc'), ...part('cta'), ...part('extra')];
   if (rest.length) {
     gsap.set(rest, { autoAlpha: 0, y: 24 });
-    tl.to(rest, { autoAlpha: 1, y: 0, duration: 0.35, stagger: 0.06, ease: 'power2.out' }, 0.15);
+    tl.to(rest, { autoAlpha: 1, y: 0, duration: 0.35, stagger: 0.06, ease: 'power2.out' }, lead + 0.15);
   }
   return tl;
 }

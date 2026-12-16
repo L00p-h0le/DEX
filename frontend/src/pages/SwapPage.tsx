@@ -13,6 +13,7 @@ import { usePoolStats } from '../hooks/usePoolStats';
 import { useVolume24h } from '../hooks/useVolume24h';
 import { indexerEnabled } from '../hooks/useIndexer';
 import { formatUsd } from '../utils/format';
+import { FooterCta } from '../components/landing/FooterCta';
 
 const REPO = 'https://github.com/L00p-h0le/DEX';
 
@@ -46,7 +47,7 @@ const toTop = () => scrollPageTo(0);
  * (the hands reach for each other around it). Below it is the stage: the features and the
  * footer, one panel each. With motion, components/landing/story.ts pins the stage and plays it
  * as one scroll-scrubbed timeline: the dots travel along a ribbon into each shape, the panel's
- * text rises in, holds, and leaves. Without motion (or before the story loads) the panels are
+ * text rises in, holds, and leaves. The footer is a call-to-action card (FooterCta) under the mark. Without motion (or before the story loads) the panels are
  * plain stacked sections and the dots follow their positions (scene.ts `readScroll`).
  */
 export function SwapPage() {
@@ -127,31 +128,15 @@ export function SwapPage() {
           </ul>
         </Feature>
 
-        {/* Footer: the dots settle into the mark */}
-        <section data-dot-section="logo" data-stage-panel aria-labelledby="footer-title" className="min-h-dvh flex flex-col items-center justify-end px-4 pb-10">
-          <div data-panel-inner className="w-full flex flex-col items-center">
-            <h2
-              id="footer-title"
-              data-part="title"
-              className="m-0 mb-8 text-center font-display font-bold text-[clamp(3.5rem,10vw,9rem)] leading-[0.88] tracking-[-0.055em] text-ink"
-            >
-              Start trading
-            </h2>
-            <div data-part="cta" className="flex flex-wrap justify-center gap-3 mb-12">
-              <Button variant="primary" onClick={toTop}>
-                Back to the swap
-                <ArrowUp size={16} weight="bold" aria-hidden />
-              </Button>
-              <ButtonLink to="/pools" variant="outline">
-                Explore pools
-              </ButtonLink>
-              <ButtonLink to="/faucet" variant="outline">
-                Get test tokens
-              </ButtonLink>
-            </div>
+        {/* Footer: the dots settle into the mark above the call-to-action card */}
+        <section data-dot-section="logo" data-stage-panel aria-labelledby="footer-title" className="min-h-dvh flex flex-col px-4 md:px-8 pt-16 pb-5 md:pb-6">
+          {/* the space the card leaves free: the renderers place the mark in it (scene.ts measureSlot) */}
+          <div data-dot-slot="logo" aria-hidden className="flex-1 min-h-0" />
+          <div data-panel-inner className="w-full max-w-[96rem] mx-auto">
+            <FooterCta titleId="footer-title" onOpenSwap={toTop} />
             <footer
               data-part="extra"
-              className="w-full max-w-6xl border-t border-line pt-5 flex flex-wrap gap-x-6 gap-y-2 justify-between items-center text-xs text-muted"
+              className="w-full mt-6 px-1 flex flex-wrap gap-x-6 gap-y-2 justify-between items-center text-xs text-muted"
             >
               <span>UNIDEX · Testnet deployment, tokens hold no value</span>
               <nav aria-label="Footer" className="flex gap-5">
