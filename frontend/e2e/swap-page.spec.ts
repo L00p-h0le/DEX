@@ -19,7 +19,10 @@ async function clickInPlace(page: Page, target: Locator) {
 /** Scrolls the page (not the smoother's wrapper) until `target` is near the top, then waits for the smoothed view to catch up. */
 async function scrollToIt(page: Page, target: Locator) {
   await page.waitForFunction(SETTLED, undefined, { timeout: 15_000 });
-  await target.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120));
+  // once settled, the box is where the element sits in the viewport
+  const box = await target.boundingBox();
+  if (!box) throw new Error('nothing to scroll to: the element has no box');
+  await page.evaluate(`window.scrollTo(0, window.scrollY + ${box.y} - 120)`);
   await page.waitForFunction(SETTLED, undefined, { timeout: 15_000 });
 }
 
