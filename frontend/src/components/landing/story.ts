@@ -27,10 +27,11 @@ const MOTION = '(prefers-reduced-motion: no-preference)';
 const ENTER = 0.45;
 /**
  * How far through a transition (dot progress) a panel's text starts to arrive. The ribbon sweeps
- * through the text column mid-flight and its last dots leave late (stagger), so the text waits
- * until the tail has passed rather than appearing under the stream.
+ * through the text column mid-flight and its last dots leave late (stagger): at 0.9 about nine in
+ * ten dots have landed and the rest are a few pixels out, so the shape reads as formed when the
+ * text comes in, not as a stream passing under it.
  */
-const TEXT_AT = 0.8;
+const TEXT_AT = 0.9;
 /** seconds the scrubbed animations take to catch up with the scroll: higher is softer */
 const SCRUB = 1.6;
 
@@ -148,22 +149,41 @@ function buildStage(root: HTMLElement): gsap.Context | undefined {
     gsap.set(stage, { position: 'relative', height: '100dvh' });
     gsap.set(panels, { position: 'absolute', inset: 0, minHeight: 0, autoAlpha: 0 });
 
+    // Two scrubbed animations move the dots: the stage scrolling in (0 → ENTER) and the pinned
+    // timeline (ENTER → the footer). They must not both write `scene.s`: the scroll-in's scrub kept
+    // re-rendering ENTER while the timeline played, so the dots sat mid-ribbon under the first
+    // feature's text. Each drives its own proxy; the timeline's wins once its playhead has moved
+    // (not by value: ScrollTrigger's refresh renders the timeline to its end and back, which can
+    // leave the proxy holding a later section while the playhead sits at 0).
+    const tl = gsap.timeline({ defaults: { ease: 'none' } });
+    const enter = { s: 0 };
+    const played = { s: ENTER };
+    const compose = () => void (scene.s = tl.time() > 0 ? played.s : enter.s);
+    compose();
+
     // hero → first feature: the ribbon starts while the stage scrolls up into place
-    gsap.fromTo(
-      scene,
+    const entering = gsap.fromTo(
+      enter,
       { s: 0 },
-      { s: ENTER, ease: 'none', immediateRender: false, scrollTrigger: { trigger: stage, start: 'top bottom', end: 'top top', scrub: SCRUB } },
+      {
+        s: ENTER,
+        ease: 'none',
+        immediateRender: false,
+        onUpdate: compose,
+        scrollTrigger: { trigger: stage, start: 'top bottom', end: 'top top', scrub: SCRUB },
+      },
     );
 
-    const tl = gsap.timeline({ defaults: { ease: 'none' } });
     panels.forEach((panel, k) => {
       const id = panel.dataset.dotSection as SectionId;
       const index = SECTIONS.indexOf(id);
       const start = tl.duration();
       // the first transition began while the stage scrolled in (ENTER), so only its rest is here
       const travel = (k === 0 ? 1 - ENTER : 1) * travelLength;
-      // the dots travel into this panel's shape (the shader eases each dot along the ribbon)
-      tl.to(scene, { s: index, duration: travel }, start);
+      // the dots travel into this panel's shape (the shader eases each dot along the ribbon). The
+      // start is explicit: a plain to() would take whatever `s` held when it first rendered.
+      const from = k === 0 ? ENTER : SECTIONS.indexOf(panels[k - 1].dataset.dotSection as SectionId);
+      tl.fromTo(played, { s: from }, { s: index, duration: travel, immediateRender: false, onUpdate: compose }, start);
       // the text arrives once the ribbon's tail has passed (TEXT_AT of the dots' progress; the first
       // transition's progress starts at ENTER, so map it onto the part played here)
       const textAt = start + travel * (k === 0 ? (TEXT_AT - ENTER) / (1 - ENTER) : TEXT_AT);
@@ -191,10 +211,13 @@ function buildStage(root: HTMLElement): gsap.Context | undefined {
       pin: true,
       scrub: SCRUB,
       invalidateOnRefresh: true,
+      onRefresh: compose,
     });
 
-    // Snapping: once scrolling stops mid-transition, glide on to the next feature's hold in the
-    // direction of travel, slow in and slow out; scrolling again takes over at once. Done by hand:
+    // Snapping: once scrolling stops mid-transition, glide on to the next resting place in the
+    // direction of travel, slow in and slow out; scrolling again takes over at once. The resting
+    // places are each feature's hold and, before the stage, the hero (the last position before the
+    // stage starts to rise, so a hero taller than the screen still scrolls freely). Done by hand:
     // ScrollTrigger's own `snap` gives up whenever the smoother nudges the scroll position, so it
     // stopped short and snapped a second time.
     let glide: gsap.core.Tween | undefined;
@@ -226,21 +249,36 @@ function buildStage(root: HTMLElement): gsap.Context | undefined {
       lastY = y;
     };
     const holds = Object.values(tl.labels).sort((a, b) => a - b);
-    const onScrollEnd = () => {
+    /** The resting places, as scroll positions: the hero, then each feature's hold. */
+    const stops = () => {
+      const span = trigger.end - trigger.start;
+      return [Math.max(0, entering.scrollTrigger?.start ?? 0), ...holds.map((t) => trigger.start + (span * t) / tl.duration())];
+    };
+    /** Glides to the next resting place ahead (`way` 1 or -1), or to the nearest one (0). */
+    const settle = (way: number) => {
       // where the visitor is heading (the real scroll position), not where the smoothed view is yet
       const y = window.scrollY;
-      if (glide || y <= trigger.start || y >= trigger.end) return;
-      const span = trigger.end - trigger.start;
-      const now = ((y - trigger.start) / span) * tl.duration();
-      const near = 0.03;
-      const target = direction > 0 ? holds.find((t) => t > now - near) : [...holds].reverse().find((t) => t < now + near);
-      if (target === undefined || Math.abs(target - now) < near) return;
-      glideTo(trigger.start + (span * target) / tl.duration());
+      const at = stops();
+      if (glide || y <= at[0] || y >= trigger.end) return;
+      const near = 0.03 * window.innerHeight;
+      if (at.some((p) => Math.abs(p - y) < near)) return;
+      const target =
+        way > 0
+          ? at.find((p) => p > y)
+          : way < 0
+            ? [...at].reverse().find((p) => p < y)
+            : at.reduce((best, p) => (Math.abs(p - y) < Math.abs(best - y) ? p : best));
+      if (target !== undefined) glideTo(target);
     };
+    const onScrollEnd = () => settle(direction);
     if (snap) {
       ScrollTrigger.addEventListener('scrollEnd', onScrollEnd);
       for (const e of INPUTS) window.addEventListener(e, stopGlide, { passive: true });
       window.addEventListener('scroll', onScroll, { passive: true });
+      // A page that starts mid-transition (the browser restored an old position, the layout
+      // changed under it) has no scroll to end: settle once the stage has been measured, or the
+      // dots would sit frozen in the ribbon with no text.
+      gsap.delayedCall(0.25, () => settle(0));
     }
 
     return () => {
@@ -265,6 +303,11 @@ export function startStory(root: HTMLElement): () => void {
   let disposed = false;
   let hero: gsap.Context | undefined;
   let stage: gsap.Context | undefined;
+  // A reload would put the scroll back where it was, but that position belongs to the page before
+  // the stage was pinned (the pin adds many screens of scroll): it lands somewhere arbitrary in the
+  // story. Reloads start at the hero, its intro playing, instead.
+  const restoration = history.scrollRestoration;
+  history.scrollRestoration = 'manual';
   const stopSmoother = startSmoother();
 
   // split the hero only once the display font is in, so its lines can't re-break mid-animation
@@ -318,6 +361,7 @@ export function startStory(root: HTMLElement): () => void {
     stage?.revert();
     hero?.revert();
     stopSmoother();
+    history.scrollRestoration = restoration;
     releasePending(root);
   };
 }
