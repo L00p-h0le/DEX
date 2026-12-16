@@ -43,24 +43,6 @@ export interface ShaderSettings {
   handsOffsetY: number;
   /** show the halo dust around the hands */
   halo: boolean;
-  /** how spread out departures are between shapes: the length of the ribbon, 0..0.8 */
-  stagger: number;
-  /** thickness of the ribbon the dots travel in, viewport fraction */
-  pathWidth: number;
-  /** how far the ribbon swings across the page (1 = the coded path) */
-  pathSweep: number;
-  /** how much scrolling each dot transition takes (scroll units, ~0.9 viewport heights each) */
-  travel: number;
-  /** how long each feature holds, formed, before the dots travel on (same scroll units) */
-  hold: number;
-  /** ease the scroll to the nearest held feature when it stops mid-transition */
-  snap: boolean;
-  /** brightness of the pulse running along each shape */
-  pulse: number;
-  /** feature shape size multiplier */
-  shapeSize: number;
-  /** which side of the text the feature shapes sit on (desktop) */
-  shapeSide: 'right' | 'left';
 }
 
 export const DEFAULT_SETTINGS: ShaderSettings = {
@@ -76,15 +58,6 @@ export const DEFAULT_SETTINGS: ShaderSettings = {
   handsGap: 0,
   handsOffsetY: 0,
   halo: true,
-  stagger: 0.45,
-  pathWidth: 0.035,
-  pathSweep: 1,
-  travel: 1.8,
-  hold: 1,
-  snap: true,
-  pulse: 1,
-  shapeSize: 1,
-  shapeSide: 'right',
 };
 
 type NumericKey = { [K in keyof ShaderSettings]: ShaderSettings[K] extends number ? K : never }[keyof ShaderSettings];
@@ -98,13 +71,6 @@ export const RANGES: Record<NumericKey, { min: number; max: number; step: number
   handsScale: { min: 0.6, max: 1.6, step: 0.05 },
   handsGap: { min: -120, max: 200, step: 4 },
   handsOffsetY: { min: -0.4, max: 0.4, step: 0.01 },
-  stagger: { min: 0, max: 0.8, step: 0.05 },
-  pathWidth: { min: 0, max: 0.12, step: 0.005 },
-  pathSweep: { min: 0, max: 1.6, step: 0.05 },
-  travel: { min: 0.8, max: 3.5, step: 0.1 },
-  hold: { min: 0.4, max: 2.5, step: 0.1 },
-  pulse: { min: 0, max: 2, step: 0.1 },
-  shapeSize: { min: 0.6, max: 1.3, step: 0.05 },
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -119,8 +85,7 @@ export function sanitize(input: unknown): ShaderSettings {
   }
   if (typeof src.palette === 'string' && (src.palette === 'custom' || src.palette in PALETTES)) out.palette = src.palette as PaletteId;
   if (src.framing === 'hands-only' || src.framing === 'full-reach') out.framing = src.framing;
-  if (src.shapeSide === 'left' || src.shapeSide === 'right') out.shapeSide = src.shapeSide;
-  for (const key of ['ambient', 'halo', 'snap'] as const) if (typeof src[key] === 'boolean') out[key] = src[key];
+  for (const key of ['ambient', 'halo'] as const) if (typeof src[key] === 'boolean') out[key] = src[key];
   if (Array.isArray(src.customStops) && src.customStops.length === 5 && src.customStops.every((c) => typeof c === 'string' && HEX.test(c))) {
     out.customStops = src.customStops.map((c: string) => c.toLowerCase()) as Stops;
   }

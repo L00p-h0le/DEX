@@ -1,29 +1,22 @@
 /**
- * WebGL dot field for the landing page.
+ * WebGL dot field for the swap page's hero.
  *
  * Built on the creation-in-rose PinkHandsShaderEngine: the same pinpoint dots, organic drift and
- * 5-stop pink gradient (the cursor and click effects are left out). What it adds:
+ * 5-stop pink gradient (the cursor and click effects are left out). The dots form two hands reaching
+ * for the swap card; they're laid out around the card (hands/layout.ts) and scroll away with it.
+ * What it adds:
  *
- * - Morphing along a ribbon. Every particle has a `from` and a `to` position (plus
- *   `param`/`accent` for the section shape). `uProgress` moves it between them along a cubic
- *   Bézier through the transition's control points (`pathInto` in scene.ts), each dot slightly
- *   offset and leaving on its own delay: the shape unravels into one ribbon that sweeps across the
- *   page and pours into the next shape. The pair is the two sections around `scene.s`.
  * - An intro: on load the hands assemble out of a scattered cloud (`uIntro`).
- * - A pulse that runs along each shape's `param` as its section scrolls (the trade sliding along
- *   the curve, the route lighting up).
  * - A transparent canvas, so the page's light or dark background shows through.
  */
-import { SHAPE_BUILDERS, type DotShape } from './shapes';
-import { currentScrollY, pathInto, placeShape, projectThrough, readScroll, scene, SECTIONS, type Anchor, type SectionId } from './scene';
+import { currentScrollY } from './scene';
 import { layoutHands, measureHeroAnchor, PARTICLE_FLOATS_PER_VERTEX, type HandsLayout, type ParticleCloudData } from './hands/layout';
 import { hexToRgb, shaderSettings, stopsOf } from './settings';
 
 const VERTEX_SHADER = `
 precision highp float;
 
-attribute vec4 aFrom;  // (x, y) viewport UV, param (-1 = none), accent
-attribute vec4 aTo;
+attribute vec2 aPos;   // the hand's dot, viewport UV at scroll 0
 attribute vec4 aLook;  // tone, layer (0 contour, .5 body, 1 halo), size, alpha
 attribute vec2 aSeed;
 
@@ -31,25 +24,12 @@ uniform vec2 uResolution;
 uniform float uDpr;
 uniform float uTime;
 uniform float uPointSize;
-uniform float uProgress;
-uniform vec2 uShiftFrom;
-uniform vec2 uShiftTo;
-uniform float uLocalFrom;
-uniform float uLocalTo;
-uniform float uHeroFrom;   // 1 when the "from" shape is the hands
-uniform float uHeroTo;     // 1 when the "to" shape is the hands
+uniform float uShift;      // the page's scroll, in viewport heights (the hands scroll with the hero)
 uniform float uDark;
-uniform float uStagger;
-uniform vec2 uPathC1;
-uniform vec2 uPathC2;
-uniform float uPathWidth;
-uniform float uPathSweep;
 uniform float uIntro;
-uniform float uPulse;
 uniform float uDrift;
 uniform float uTwinkle;
 uniform float uHalo;
-
 uniform float uAmbient;
 
 uniform vec3 uStop0;
@@ -69,37 +49,11 @@ vec3 samplePinkGradient(float t) {
   return mix(uStop3, uStop4, s - 3.0);
 }
 
-float pulseAt(float param, float local) {
-  return param < 0.0 ? 0.0 : max(0.0, 1.0 - abs(param - local) * 8.0);
-}
-
 void main() {
   float aspect = uResolution.x / max(1.0, uResolution.y);
   float phase = aSeed.x * 6.2831853 + aSeed.y * 12.56637;
   float layer = aLook.y;
-
-  // Morph: each dot leaves on its own delay and eases (sine in-out: a gentle start, a soft landing)
-  // along the ribbon
-  float delay = aSeed.x * uStagger;
-  float lin = clamp((uProgress - delay) / max(0.001, 1.0 - uStagger), 0.0, 1.0);
-  float k = 0.5 - 0.5 * cos(3.14159265 * lin);
-  float flight = sin(3.14159265 * k);
-  vec2 from = aFrom.xy + uShiftFrom;
-  vec2 to = aTo.xy + uShiftTo;
-
-  // The ribbon: a cubic Bézier from -> to through the transition's control points. The shared
-  // control points gather every dot into one stream; a small per-dot offset gives it thickness.
-  vec2 mid = 0.5 * (from + to);
-  vec2 jit = (vec2(fract(aSeed.y * 91.7), fract(aSeed.x * 53.3)) - 0.5) * 2.0 * uPathWidth;
-  jit.x /= aspect;
-  vec2 c1 = mid + (uPathC1 - mid) * uPathSweep + jit;
-  vec2 c2 = mid + (uPathC2 - mid) * uPathSweep - jit.yx;
-  float r = 1.0 - k;
-  vec2 pos = r * r * r * from + 3.0 * r * r * k * c1 + 3.0 * r * k * k * c2 + k * k * k * to;
-  // a gentle wave travelling along the ribbon while it flies
-  vec2 tangent = normalize(c2 - c1 + vec2(1e-5));
-  vec2 normal = vec2(-tangent.y, tangent.x);
-  pos += normal * sin(k * 11.0 - uTime * 1.6 + phase * 0.15) * 0.007 * flight;
+  vec2 pos = aPos + vec2(0.0, uShift);
 
   // Intro: the dots gather from a scattered cloud on load
   float ik = clamp((uIntro - aSeed.y * 0.35) / 0.65, 0.0, 1.0);
@@ -117,26 +71,16 @@ void main() {
 
   gl_Position = vec4(pos.x * 2.0 - 1.0, 1.0 - pos.y * 2.0, 0.0, 1.0);
 
-  // Section shapes: accents glow, and a pulse runs along the shape's path with scroll
-  float accent = mix(aFrom.w, aTo.w, k);
-  float pulse = mix(pulseAt(aFrom.z, uLocalFrom), pulseAt(aTo.z, uLocalTo), k);
-  float energy = accent * 0.35 + pulse * 0.9 * uPulse + flight * 0.25;
-
-  float e = clamp(energy, 0.0, 1.2);
   float tw = 0.12 * uTwinkle * uAmbient;
   float twinkle = 1.0 - tw + tw * sin(uTime * 2.8 + phase * 3.0);
-  float pxSize = uPointSize * aLook.z * uDpr * (1.0 + e * 0.42) * twinkle;
-  gl_PointSize = clamp(pxSize, 1.35 * uDpr, 12.0 * uDpr);
+  gl_PointSize = clamp(uPointSize * aLook.z * uDpr * twinkle, 1.35 * uDpr, 12.0 * uDpr);
 
   // On a dark page the deepest stops would vanish: lift the tone range
   float tone = mix(aLook.x, 0.3 + aLook.x * 0.7, uDark);
-  vec3 baseCol = samplePinkGradient(tone);
-  vec3 activeCol = mix(uStop2, uStop1, clamp(e - 0.35, 0.0, 0.65));
-  vColor = mix(baseCol, activeCol, clamp(e * 0.72, 0.0, 0.82));
-  vAlpha = clamp(aLook.w + e * 0.25, 0.14, 1.0) * (0.2 + 0.8 * ik);
-  // halo dust off: hide it while it's part of the hands (feature shapes keep their texture)
-  float handsWeight = mix(uHeroFrom, uHeroTo, k);
-  if (layer > 0.75) vAlpha *= 1.0 - handsWeight * (1.0 - uHalo);
+  vColor = samplePinkGradient(tone);
+  vAlpha = clamp(aLook.w, 0.14, 1.0) * (0.2 + 0.8 * ik);
+  // halo dust, when it's off
+  if (layer > 0.75) vAlpha *= uHalo;
 }
 `;
 
@@ -154,10 +98,8 @@ void main() {
 `;
 
 const UNIFORMS = [
-  'uResolution', 'uDpr', 'uTime', 'uPointSize', 'uProgress', 'uShiftFrom', 'uShiftTo', 'uLocalFrom', 'uLocalTo',
-  'uHeroFrom', 'uDark',
-  'uAmbient', 'uStop0', 'uStop1', 'uStop2', 'uStop3', 'uStop4',
-  'uHeroTo', 'uStagger', 'uPathC1', 'uPathC2', 'uPathWidth', 'uPathSweep', 'uIntro', 'uPulse', 'uDrift', 'uTwinkle', 'uHalo',
+  'uResolution', 'uDpr', 'uTime', 'uPointSize', 'uShift', 'uDark', 'uIntro', 'uDrift', 'uTwinkle', 'uHalo', 'uAmbient',
+  'uStop0', 'uStop1', 'uStop2', 'uStop3', 'uStop4',
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
@@ -210,21 +152,16 @@ export class DotEngine {
   private readonly gl: WebGLRenderingContext;
   private readonly program: WebGLProgram;
   private readonly u: Record<UniformName, WebGLUniformLocation | null>;
-  private readonly attrs: { from: number; to: number; look: number; seed: number };
+  private readonly attrs: { pos: number; look: number; seed: number };
   private readonly lookBuffer: WebGLBuffer;
-  private readonly fromBuffer: WebGLBuffer;
-  private readonly toBuffer: WebGLBuffer;
+  private readonly posBuffer: WebGLBuffer;
   private readonly onError?: (message: string) => void;
 
   private readonly n: number;
   private readonly cloud: ParticleCloudData;
-  private readonly shapes: Partial<Record<SectionId, DotShape>> = {};
-  private readonly fromData: Float32Array;
-  private readonly toData: Float32Array;
+  private readonly posData: Float32Array;
   private hands: HandsLayout | null = null;
   private handsKey = '';
-  /** what's uploaded in the from/to slots: `${section}@${viewport}` */
-  private slotKeys = ['', ''];
 
   private readonly reducedMotion: boolean;
   private readonly dpr: number;
@@ -252,8 +189,7 @@ export class DotEngine {
     this.program = link(gl);
     this.u = Object.fromEntries(UNIFORMS.map((name) => [name, gl.getUniformLocation(this.program, name)])) as Record<UniformName, WebGLUniformLocation | null>;
     this.attrs = {
-      from: gl.getAttribLocation(this.program, 'aFrom'),
-      to: gl.getAttribLocation(this.program, 'aTo'),
+      pos: gl.getAttribLocation(this.program, 'aPos'),
       look: gl.getAttribLocation(this.program, 'aLook'),
       seed: gl.getAttribLocation(this.program, 'aSeed'),
     };
@@ -265,12 +201,8 @@ export class DotEngine {
       look.set(cloud.vertices.subarray(src + 2, src + 8), i * 6);
     }
     this.lookBuffer = this.buffer(look, gl.STATIC_DRAW);
-    this.fromData = new Float32Array(this.n * 4);
-    this.toData = new Float32Array(this.n * 4);
-    this.fromBuffer = this.buffer(this.fromData, gl.DYNAMIC_DRAW);
-    this.toBuffer = this.buffer(this.toData, gl.DYNAMIC_DRAW);
-
-    for (const [id, build] of Object.entries(SHAPE_BUILDERS)) this.shapes[id as SectionId] = build(this.n);
+    this.posData = new Float32Array(this.n * 2);
+    this.posBuffer = this.buffer(this.posData, gl.DYNAMIC_DRAW);
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -315,7 +247,7 @@ export class DotEngine {
     return (now - this.start) / 1000;
   }
 
-  /** Re-lays out the hands when the viewport or the hero card moves. */
+  /** Re-lays out the hands when the viewport, the hero card or the hands settings change. */
   private syncHands() {
     const anchor = measureHeroAnchor();
     const { handsScale, handsGap, handsOffsetY, framing } = shaderSettings.get();
@@ -324,60 +256,22 @@ export class DotEngine {
     if (key === this.handsKey) return;
     this.handsKey = key;
     this.hands = layoutHands(this.cloud, this.n, this.width, this.height, anchor, tuning);
-    this.slotKeys = ['', '']; // force re-upload of any slot holding the hands
-  }
-
-  /** Writes section `id`'s target positions (viewport UV) into a slot, placed through `a`. */
-  private fill(id: SectionId, out: Float32Array, a: Anchor) {
-    const { width: w, height: h, n } = this;
-    if (id === 'hands') {
-      const xy = this.hands?.xy;
-      // hands are in page px; the uShift uniform scrolls them with the page
-      for (let i = 0; i < n; i++) {
-        out[i * 4] = xy ? xy[i * 2] / w : 0.5;
-        out[i * 4 + 1] = xy ? xy[i * 2 + 1] / h : 0.5;
-        out[i * 4 + 2] = -1;
-        out[i * 4 + 3] = 0;
-      }
-      return;
+    // hands are laid out in page px: store them as viewport UV at scroll 0 (uShift scrolls them)
+    const xy = this.hands.xy;
+    for (let i = 0; i < this.n; i++) {
+      this.posData[i * 2] = xy[i * 2] / this.width;
+      this.posData[i * 2 + 1] = xy[i * 2 + 1] / this.height;
     }
-    const shape = this.shapes[id]!;
-    for (let i = 0; i < n; i++) {
-      const [px, py] = projectThrough(a, w, h, shape.positions[i * 3], shape.positions[i * 3 + 1]);
-      out[i * 4] = px / w;
-      out[i * 4 + 1] = py / h;
-      out[i * 4 + 2] = shape.param[i];
-      out[i * 4 + 3] = shape.accent[i];
-    }
-  }
-
-  private upload(slot: 0 | 1, id: SectionId) {
-    const { shapeSize, shapeSide } = shaderSettings.get();
-    // a shape placed by a DOM slot (the footer's mark) moves with the layout: the anchor is in the key
-    const a = placeShape(id, this.width, this.height, { size: shapeSize, side: shapeSide });
-    const key = `${id}@${this.width}x${this.height}:${[a.x, a.y, a.w, a.h].map((v) => v.toFixed(4)).join(',')}`;
-    if (this.slotKeys[slot] === key) return;
-    this.slotKeys[slot] = key;
-    const data = slot === 0 ? this.fromData : this.toData;
-    this.fill(id, data, a);
-    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, slot === 0 ? this.fromBuffer : this.toBuffer);
-    this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, data);
+    this.gl.bindBuffer(this.gl.ARRAY_BUFFER, this.posBuffer);
+    this.gl.bufferSubData(this.gl.ARRAY_BUFFER, 0, this.posData);
   }
 
   private readonly frame = (now: number) => {
     if (this.disposed) return;
     const gl = this.gl;
     const t = this.seconds(now);
-
-    // the GSAP story drives the scene when it runs; otherwise follow the sections' positions
-    if (!scene.driven) readScroll(Array.from(document.querySelectorAll<HTMLElement>('[data-dot-section]')), this.height);
     this.syncHands();
     const st = shaderSettings.get();
-
-    const from = Math.min(SECTIONS.length - 1, Math.floor(scene.s));
-    const to = Math.min(SECTIONS.length - 1, from + 1);
-    this.upload(0, SECTIONS[from]);
-    this.upload(1, SECTIONS[to]);
 
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
@@ -389,38 +283,22 @@ export class DotEngine {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, size, gl.FLOAT, false, stride, offset);
     };
-    bind(this.fromBuffer, this.attrs.from, 4, 0, 0);
-    bind(this.toBuffer, this.attrs.to, 4, 0, 0);
+    bind(this.posBuffer, this.attrs.pos, 2, 0, 0);
     bind(this.lookBuffer, this.attrs.look, 4, 24, 0);
     bind(this.lookBuffer, this.attrs.seed, 2, 24, 16);
 
     const u = this.u;
-    const scrollShift = -currentScrollY() / this.height;
     if (this.introStart < 0) this.introStart = t;
     const intro = this.reducedMotion ? 1 : Math.min(1, (t - this.introStart) / 1.6);
-    const [c1, c2] = pathInto(SECTIONS[to], st.shapeSide);
 
     gl.uniform2f(u.uResolution, this.canvas.width, this.canvas.height);
     gl.uniform1f(u.uDpr, this.dpr);
     gl.uniform1f(u.uTime, t);
     gl.uniform1f(u.uPointSize, st.dotSize * Math.min(1, Math.max(0.75, this.width / 760)));
-    gl.uniform1f(u.uProgress, from === to ? 1 : scene.s - from);
-    gl.uniform2f(u.uShiftFrom, 0, SECTIONS[from] === 'hands' ? scrollShift : 0);
-    gl.uniform2f(u.uShiftTo, 0, SECTIONS[to] === 'hands' ? scrollShift : 0);
-    gl.uniform1f(u.uLocalFrom, scene.local[from]);
-    gl.uniform1f(u.uLocalTo, scene.local[to]);
-    gl.uniform1f(u.uHeroFrom, SECTIONS[from] === 'hands' ? 1 : 0);
-    gl.uniform1f(u.uHeroTo, SECTIONS[to] === 'hands' ? 1 : 0);
+    gl.uniform1f(u.uShift, -currentScrollY() / this.height);
     gl.uniform1f(u.uDark, document.documentElement.classList.contains('dark') ? 1 : 0);
-
-    gl.uniform1f(u.uAmbient, this.reducedMotion || !st.ambient ? 0 : 1);
-    gl.uniform1f(u.uStagger, st.stagger);
-    gl.uniform2f(u.uPathC1, c1[0], c1[1]);
-    gl.uniform2f(u.uPathC2, c2[0], c2[1]);
-    gl.uniform1f(u.uPathWidth, st.pathWidth);
-    gl.uniform1f(u.uPathSweep, st.pathSweep);
     gl.uniform1f(u.uIntro, intro);
-    gl.uniform1f(u.uPulse, st.pulse);
+    gl.uniform1f(u.uAmbient, this.reducedMotion || !st.ambient ? 0 : 1);
     gl.uniform1f(u.uDrift, st.drift);
     gl.uniform1f(u.uTwinkle, st.twinkle);
     gl.uniform1f(u.uHalo, st.halo ? 1 : 0);
@@ -442,8 +320,7 @@ export class DotEngine {
     const gl = this.gl;
     if (!gl.isContextLost()) {
       gl.deleteBuffer(this.lookBuffer);
-      gl.deleteBuffer(this.fromBuffer);
-      gl.deleteBuffer(this.toBuffer);
+      gl.deleteBuffer(this.posBuffer);
       gl.deleteProgram(this.program);
     }
   }

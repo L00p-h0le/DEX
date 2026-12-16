@@ -19,7 +19,6 @@ describe('shader settings', () => {
       dotSize: 'big',
       framing: 'elbows',
       palette: 'neon',
-      shapeSide: 'up',
       halo: 'yes',
       customStops: ['#fff', 'red'],
     });
@@ -28,28 +27,21 @@ describe('shader settings', () => {
     expect(s.dotSize).toBe(DEFAULT_SETTINGS.dotSize);
     expect(s.framing).toBe(DEFAULT_SETTINGS.framing);
     expect(s.palette).toBe(DEFAULT_SETTINGS.palette);
-    expect(s.shapeSide).toBe(DEFAULT_SETTINGS.shapeSide);
     expect(s.halo).toBe(DEFAULT_SETTINGS.halo);
     expect(s.customStops).toEqual(DEFAULT_SETTINGS.customStops);
     expect(sanitize(null)).toEqual(DEFAULT_SETTINGS);
   });
 
   it('accepts a pasted settings export', () => {
-    const exported = { ...DEFAULT_SETTINGS, palette: 'custom', customStops: ['#111111', '#222222', '#333333', '#444444', '#555555'], framing: 'full-reach', shapeSide: 'left' };
+    const exported = { ...DEFAULT_SETTINGS, palette: 'custom', customStops: ['#111111', '#222222', '#333333', '#444444', '#555555'], framing: 'full-reach' };
     const s = sanitize(JSON.parse(JSON.stringify(exported)));
     expect(s.framing).toBe('full-reach');
-    expect(s.shapeSide).toBe('left');
     expect(stopsOf(s)).toEqual(exported.customStops);
   });
 
-  it('reads the scroll-story settings and drops retired ones', () => {
-    const s = sanitize({ snap: false, hold: 9, pathWidth: -1, swirl: 2 });
-    expect(s.snap).toBe(false);
-    expect(s.hold).toBe(RANGES.hold.max);
-    expect(sanitize({ travel: 0 }).travel).toBe(RANGES.travel.min);
-    expect(s.pathWidth).toBe(RANGES.pathWidth.min);
-    expect('swirl' in s).toBe(false);
-    expect(sanitize({ snap: 'yes' }).snap).toBe(DEFAULT_SETTINGS.snap);
+  it('drops retired settings (the scroll story is gone)', () => {
+    const s = sanitize({ snap: false, hold: 9, shapeSide: 'left', swirl: 2 });
+    for (const key of ['snap', 'hold', 'shapeSide', 'swirl']) expect(key in s, key).toBe(false);
   });
 
   it('updates and notifies, then resets', () => {

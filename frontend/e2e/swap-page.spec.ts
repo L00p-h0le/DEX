@@ -16,52 +16,67 @@ async function clickInPlace(page: Page, target: Locator) {
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 }
 
-test.describe('swap page (swap card + dot shader + features)', () => {
-  test('/ redirects to the swap page; the hero card quotes, and the page scrolls to the features and footer', async ({ page }) => {
-    // the scroll story is long (each feature takes a couple of screens of scrolling): allow for it
-    test.setTimeout(120_000);
+/** Scrolls the page (not the smoother's wrapper) until `target` is near the top, then waits for the smoothed view to catch up. */
+async function scrollToIt(page: Page, target: Locator) {
+  await page.waitForFunction(SETTLED, undefined, { timeout: 15_000 });
+  await target.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 120));
+  await page.waitForFunction(SETTLED, undefined, { timeout: 15_000 });
+}
+
+test.describe('swap page (swap card + hero shader + bento + pools + footer)', () => {
+  test('/ redirects to the swap page; the hero card quotes, and a feature card sets a multi-hop pair', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    // "Snap to features" (on by default) glides on to the next feature whenever scrolling stops past
-    // one, which would carry the panels away mid-test: step through them with it off (the E2E
-    // server is a dev build, so the tuner's saved settings apply)
-    await page.addInitScript(() => localStorage.setItem('unidex.shader-settings', JSON.stringify({ snap: false })));
     await page.goto('/');
     await expect(page).toHaveURL(/\/swap$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    // the dot field loads lazily and runs on WebGL (SwiftShader in headless Chromium)
+    // the dot hands load lazily and run on WebGL (SwiftShader in headless Chromium)
     await expect(page.locator('canvas[data-dot-renderer="webgl"]')).toHaveCount(1);
     // with no pair in the URL the card shows USDC → WETH
     await page.getByLabel('You pay').fill('50');
     await expect(page.getByLabel('You receive')).not.toHaveValue('', { timeout: 20_000 });
 
-    // the features play out in a pinned, scroll-scrubbed stage (each panel is hidden until its turn),
-    // so scroll down in steps until the routing panel has fully arrived: its split headline keeps its
-    // name, and its CTA (the last part to fade in) shows
-    const routing = page.getByRole('heading', { name: 'Smart routing' });
-    const multiHop = page.getByRole('button', { name: 'Try a multi-hop swap' });
-    // the CTA's row fades and slides in last, scrubbed with the scroll: wait until it is all the way in
-    const multiHopRow = page.locator('[data-dot-section="routing"] [data-part="cta"]');
-    await page.mouse.move(400, 300);
-    await expect(async () => {
-      await page.mouse.wheel(0, 400);
-      await expect(routing).toBeVisible({ timeout: 1_500 });
-      await expect(multiHopRow).toHaveCSS('opacity', '1', { timeout: 3_000 });
-    }).toPass({ timeout: 60_000 });
-    await page.waitForFunction(SETTLED, undefined, { timeout: 15_000 });
-
-    // the routing feature's CTA sets a multi-hop pair in the URL and returns to the card
-    await clickInPlace(page, multiHop);
+    // the bento's routing card sets a multi-hop pair in the URL and returns to the card
+    const routing = page.getByRole('button', { name: 'Smart routing' });
+    await scrollToIt(page, routing);
+    await expect(page.getByRole('heading', { name: 'Built from the curve up.' })).toBeVisible();
+    await clickInPlace(page, routing);
     await expect(page).toHaveURL(/in=USDC&out=WBTC/);
-
-    // the closing panel is the end of the stage: jump to the bottom of the page
-    await page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)');
-    await expect(page.getByRole('heading', { name: 'Ready to swap on open curve math?' })).toBeVisible({ timeout: 15_000 });
-    // ScrollSmoother eases the view after the jump: click once it has caught up with the scroll
-    await page.waitForFunction(SETTLED, undefined, { timeout: 15_000 });
-    await clickInPlace(page, page.getByRole('link', { name: 'Get Test Tokens', exact: true }));
-    await expect(page).toHaveURL(/\/faucet$/);
     expect(errors).toEqual([]);
+  });
+
+  test('the pools section lists the live pools and models fee yield for the picked one', async ({ page }) => {
+    await page.goto('/swap');
+    const pools = page.locator('#pools');
+    // DeployAll seeds three pools; their reserves come from the chain
+    await expect(pools.locator('tbody tr')).toHaveCount(3, { timeout: 20_000 });
+    await scrollToIt(page, pools.locator('table'));
+    const modeler = pools.getByRole('heading', { level: 3 });
+    const pick = pools.getByRole('button', { name: /^USDC \/ WETH/ });
+    await clickInPlace(page, pick);
+    await expect(pick).toHaveAttribute('aria-pressed', 'true');
+    await expect(modeler).toHaveText('USDC / WETH');
+    // the pool share needs only the deposit; the APR waits for a volume (no indexer in E2E)
+    await expect(pools.getByText('Pool share').locator('xpath=..')).toContainText('%');
+    await pools.getByLabel('Assumed 24h volume').fill('100000');
+    await expect(pools.getByText('Est. APR', { exact: true }).last().locator('xpath=..')).toContainText('%');
+    await expect(pools.getByRole('link', { name: 'Add liquidity to USDC / WETH' })).toHaveAttribute('href', /\/liquidity\?a=.+&b=.+/);
+  });
+
+  test('the call-to-action card and the site footer link out', async ({ page }) => {
+    await page.goto('/swap');
+    await expect(page.getByLabel('You pay')).toBeVisible();
+    await scrollToIt(page, page.locator('footer'));
+    await expect(page.getByRole('heading', { name: 'Ready to swap on open curve math?' })).toBeVisible();
+    const footer = page.getByRole('navigation', { name: 'Footer' });
+    await expect(footer.getByRole('link', { name: /GitHub Repository/ })).toHaveAttribute('href', /github\.com/);
+    // in-page items scroll to their section
+    await clickInPlace(page, footer.getByRole('button', { name: 'Liquidity Pools' }));
+    await page.waitForFunction(SETTLED, undefined, { timeout: 15_000 });
+    await expect.poll(() => page.evaluate("Math.round(document.getElementById('pools').getBoundingClientRect().top)")).toBeLessThan(200);
+    await scrollToIt(page, page.locator('footer'));
+    await clickInPlace(page, footer.getByRole('link', { name: 'Testnet Faucet' }));
+    await expect(page).toHaveURL(/\/faucet$/);
   });
 
   test('the shader settings panel recolours the site live, and resets', async ({ page }) => {
@@ -78,14 +93,31 @@ test.describe('swap page (swap card + dot shader + features)', () => {
     }
   });
 
+  test('the bento settings panel hides a card live, and resets', async ({ page }) => {
+    await page.goto('/swap');
+    await expect(page.getByLabel('You pay')).toBeVisible();
+    const toggle = page.getByRole('button', { name: /^Bento/ });
+    if (await toggle.count()) {
+      await toggle.click();
+      const card = page.locator('#features').getByRole('button', { name: 'Flash swaps' });
+      await expect(card).toHaveCount(1);
+      await page.getByRole('button', { name: 'Hide Flash swaps' }).click();
+      await expect(card).toHaveCount(0);
+      await page.getByRole('button', { name: 'Reset' }).click();
+      await expect(card).toHaveCount(1);
+    }
+  });
+
   test('works with reduced motion', async ({ browser }) => {
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.goto('/swap');
     await expect(page.locator('canvas[aria-hidden]')).toHaveCount(1);
-    // no pinned stage: the features are plain stacked sections, all of them visible
+    // no smoother and no reveals: every section heading is there without scrolling to it
     await page.mouse.wheel(0, 3000);
+    await expect(page.getByRole('heading', { name: 'Built from the curve up.' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Smart routing' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Explore pools and model fee yield.' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Ready to swap on open curve math?' })).toBeVisible();
     await context.close();
   });

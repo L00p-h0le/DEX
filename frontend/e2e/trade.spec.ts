@@ -48,7 +48,8 @@ test('swaps USDC for WETH after approving', async ({ page }) => {
   await page.getByLabel('You pay').fill('100');
   await expect(page.getByLabel('You receive')).not.toHaveValue('', { timeout: 20_000 });
   await approveUntil(page, /Swap/);
-  await page.getByRole('button', { name: /^Swap/ }).click();
+  // the card's button comes first; the site footer further down has a "Swap" item too
+  await page.getByRole('button', { name: /^Swap/ }).first().click();
   await confirmTx(page);
   await expect(page.getByLabel('You pay')).toHaveValue('');
 });
