@@ -4,15 +4,18 @@
  * Built on the creation-in-rose PinkHandsShaderEngine: the same pinpoint dots, organic drift and
  * 5-stop pink gradient (the cursor and click effects are left out). What it adds:
  *
- * - Morphing. Every particle has a `from` and a `to` position (plus `param`/`accent` for the
- *   section shape). `uProgress` moves it between them with a per-particle delay and a swirl at
- *   mid-flight. The pair is the two sections around the scroll position (see scene.ts).
+ * - Morphing along a ribbon. Every particle has a `from` and a `to` position (plus
+ *   `param`/`accent` for the section shape). `uProgress` moves it between them along a cubic
+ *   Bézier through the transition's control points (`pathInto` in scene.ts), each dot slightly
+ *   offset and leaving on its own delay: the shape unravels into one ribbon that sweeps across the
+ *   page and pours into the next shape. The pair is the two sections around `scene.s`.
+ * - An intro: on load the hands assemble out of a scattered cloud (`uIntro`).
  * - A pulse that runs along each shape's `param` as its section scrolls (the trade sliding along
  *   the curve, the route lighting up).
  * - A transparent canvas, so the page's light or dark background shows through.
  */
 import { SHAPE_BUILDERS, type DotShape } from './shapes';
-import { anchorFor, projectThrough, readScroll, scene, SECTIONS, type SectionId } from './scene';
+import { anchorFor, currentScrollY, pathInto, projectThrough, readScroll, scene, SECTIONS, type SectionId } from './scene';
 import { layoutHands, measureHeroAnchor, PARTICLE_FLOATS_PER_VERTEX, type HandsLayout, type ParticleCloudData } from './hands/layout';
 import { hexToRgb, shaderSettings, stopsOf } from './settings';
 
@@ -37,7 +40,11 @@ uniform float uHeroFrom;   // 1 when the "from" shape is the hands
 uniform float uHeroTo;     // 1 when the "to" shape is the hands
 uniform float uDark;
 uniform float uStagger;
-uniform float uSwirl;
+uniform vec2 uPathC1;
+uniform vec2 uPathC2;
+uniform float uPathWidth;
+uniform float uPathSweep;
+uniform float uIntro;
 uniform float uPulse;
 uniform float uDrift;
 uniform float uTwinkle;
@@ -69,21 +76,36 @@ float pulseAt(float param, float local) {
 void main() {
   float aspect = uResolution.x / max(1.0, uResolution.y);
   float phase = aSeed.x * 6.2831853 + aSeed.y * 12.56637;
-  float scatterRand = 0.65 + 0.7 * aSeed.x;
   float layer = aLook.y;
 
-  // Morph: each particle leaves on its own delay, swirls at mid-flight, then settles
+  // Morph: each dot leaves on its own delay and eases (sine in-out: a gentle start, a soft landing)
+  // along the ribbon
   float delay = aSeed.x * uStagger;
-  float k = smoothstep(delay, delay + 1.0 - uStagger, uProgress);
+  float lin = clamp((uProgress - delay) / max(0.001, 1.0 - uStagger), 0.0, 1.0);
+  float k = 0.5 - 0.5 * cos(3.14159265 * lin);
+  float flight = sin(3.14159265 * k);
   vec2 from = aFrom.xy + uShiftFrom;
   vec2 to = aTo.xy + uShiftTo;
-  vec2 pos = mix(from, to, k);
-  float flight = 4.0 * k * (1.0 - k);
-  vec2 swirl = vec2(
-    sin(pos.y * 9.0 + uTime * 0.7 + phase),
-    cos(pos.x * 7.0 - uTime * 0.6 + phase * 1.3)
-  ) * flight * 0.05 * uSwirl * scatterRand;
-  pos += vec2(swirl.x / aspect, swirl.y);
+
+  // The ribbon: a cubic Bézier from -> to through the transition's control points. The shared
+  // control points gather every dot into one stream; a small per-dot offset gives it thickness.
+  vec2 mid = 0.5 * (from + to);
+  vec2 jit = (vec2(fract(aSeed.y * 91.7), fract(aSeed.x * 53.3)) - 0.5) * 2.0 * uPathWidth;
+  jit.x /= aspect;
+  vec2 c1 = mid + (uPathC1 - mid) * uPathSweep + jit;
+  vec2 c2 = mid + (uPathC2 - mid) * uPathSweep - jit.yx;
+  float r = 1.0 - k;
+  vec2 pos = r * r * r * from + 3.0 * r * r * k * c1 + 3.0 * r * k * k * c2 + k * k * k * to;
+  // a gentle wave travelling along the ribbon while it flies
+  vec2 tangent = normalize(c2 - c1 + vec2(1e-5));
+  vec2 normal = vec2(-tangent.y, tangent.x);
+  pos += normal * sin(k * 11.0 - uTime * 1.6 + phase * 0.15) * 0.007 * flight;
+
+  // Intro: the dots gather from a scattered cloud on load
+  float ik = clamp((uIntro - aSeed.y * 0.35) / 0.65, 0.0, 1.0);
+  ik = ik * ik * (3.0 - 2.0 * ik);
+  vec2 scatter = vec2(fract(aSeed.x * 17.31 + aSeed.y * 3.7), fract(aSeed.y * 29.13 + aSeed.x * 5.1));
+  pos = mix(scatter, pos, ik);
 
   // Organic micro-orbit drift
   float orbitSpeed = mix(0.65, 1.35, aSeed.y);
@@ -98,7 +120,7 @@ void main() {
   // Section shapes: accents glow, and a pulse runs along the shape's path with scroll
   float accent = mix(aFrom.w, aTo.w, k);
   float pulse = mix(pulseAt(aFrom.z, uLocalFrom), pulseAt(aTo.z, uLocalTo), k);
-  float energy = accent * 0.35 + pulse * 0.9 * uPulse + flight * 0.2;
+  float energy = accent * 0.35 + pulse * 0.9 * uPulse + flight * 0.25;
 
   float e = clamp(energy, 0.0, 1.2);
   float tw = 0.12 * uTwinkle * uAmbient;
@@ -111,7 +133,7 @@ void main() {
   vec3 baseCol = samplePinkGradient(tone);
   vec3 activeCol = mix(uStop2, uStop1, clamp(e - 0.35, 0.0, 0.65));
   vColor = mix(baseCol, activeCol, clamp(e * 0.72, 0.0, 0.82));
-  vAlpha = clamp(aLook.w + e * 0.25, 0.14, 1.0);
+  vAlpha = clamp(aLook.w + e * 0.25, 0.14, 1.0) * (0.2 + 0.8 * ik);
   // halo dust off: hide it while it's part of the hands (feature shapes keep their texture)
   float handsWeight = mix(uHeroFrom, uHeroTo, k);
   if (layer > 0.75) vAlpha *= 1.0 - handsWeight * (1.0 - uHalo);
@@ -135,7 +157,7 @@ const UNIFORMS = [
   'uResolution', 'uDpr', 'uTime', 'uPointSize', 'uProgress', 'uShiftFrom', 'uShiftTo', 'uLocalFrom', 'uLocalTo',
   'uHeroFrom', 'uDark',
   'uAmbient', 'uStop0', 'uStop1', 'uStop2', 'uStop3', 'uStop4',
-  'uHeroTo', 'uStagger', 'uSwirl', 'uPulse', 'uDrift', 'uTwinkle', 'uHalo',
+  'uHeroTo', 'uStagger', 'uPathC1', 'uPathC2', 'uPathWidth', 'uPathSweep', 'uIntro', 'uPulse', 'uDrift', 'uTwinkle', 'uHalo',
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
@@ -211,6 +233,8 @@ export class DotEngine {
   private raf = 0;
   private disposed = false;
   private readonly start = performance.now();
+  /** when the first frame drew: the intro (dots gathering) runs from here */
+  private introStart = -1;
 
   constructor(canvas: HTMLCanvasElement, cloud: ParticleCloudData, options: DotEngineOptions) {
     this.canvas = canvas;
@@ -345,7 +369,8 @@ export class DotEngine {
     const gl = this.gl;
     const t = this.seconds(now);
 
-    readScroll(Array.from(document.querySelectorAll<HTMLElement>('[data-dot-section]')), this.height);
+    // the GSAP story drives the scene when it runs; otherwise follow the sections' positions
+    if (!scene.driven) readScroll(Array.from(document.querySelectorAll<HTMLElement>('[data-dot-section]')), this.height);
     this.syncHands();
     const st = shaderSettings.get();
 
@@ -370,7 +395,10 @@ export class DotEngine {
     bind(this.lookBuffer, this.attrs.seed, 2, 24, 16);
 
     const u = this.u;
-    const scrollShift = -window.scrollY / this.height;
+    const scrollShift = -currentScrollY() / this.height;
+    if (this.introStart < 0) this.introStart = t;
+    const intro = this.reducedMotion ? 1 : Math.min(1, (t - this.introStart) / 1.6);
+    const [c1, c2] = pathInto(SECTIONS[to], st.shapeSide);
 
     gl.uniform2f(u.uResolution, this.canvas.width, this.canvas.height);
     gl.uniform1f(u.uDpr, this.dpr);
@@ -387,7 +415,11 @@ export class DotEngine {
 
     gl.uniform1f(u.uAmbient, this.reducedMotion || !st.ambient ? 0 : 1);
     gl.uniform1f(u.uStagger, st.stagger);
-    gl.uniform1f(u.uSwirl, st.swirl);
+    gl.uniform2f(u.uPathC1, c1[0], c1[1]);
+    gl.uniform2f(u.uPathC2, c2[0], c2[1]);
+    gl.uniform1f(u.uPathWidth, st.pathWidth);
+    gl.uniform1f(u.uPathSweep, st.pathSweep);
+    gl.uniform1f(u.uIntro, intro);
     gl.uniform1f(u.uPulse, st.pulse);
     gl.uniform1f(u.uDrift, st.drift);
     gl.uniform1f(u.uTwinkle, st.twinkle);
@@ -395,6 +427,8 @@ export class DotEngine {
     stopsOf(st).forEach((hex, i) => gl.uniform3fv(u[`uStop${i}` as UniformName], hexToRgb(hex).map((c) => c / 255)));
 
     gl.drawArrays(gl.POINTS, 0, this.n);
+    // the canvas starts transparent (see DotBackdrop) and fades in once something is drawn
+    if (this.canvas.style.opacity !== '1') this.canvas.style.opacity = '1';
     this.raf = requestAnimationFrame(this.frame);
   };
 

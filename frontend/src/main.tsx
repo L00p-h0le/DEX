@@ -4,10 +4,12 @@ import { WagmiProvider } from 'wagmi';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router';
 import { MotionConfig } from 'motion/react';
-import './hooks/useTheme'; // applies the saved theme before first paint
 import { wagmiConfig } from './config/wallet';
 import { router } from './router';
 import './index.css';
+
+// dark mode is off for now: clear the class an earlier visit's saved theme may have left
+document.documentElement.classList.remove('dark');
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -63,7 +63,6 @@ export function LiquidityPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Earn"
         title="Liquidity"
         description="Deposit both tokens of a pair to earn 0.3% of every trade through it, paid pro-rata to LP token holders."
       />

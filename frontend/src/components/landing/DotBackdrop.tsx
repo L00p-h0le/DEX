@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { DotCanvas2D } from './DotCanvas2D';
 import { DotEngine } from './dotEngine';
 import { useShaderSettings } from './settings';
@@ -45,6 +46,17 @@ export default function DotBackdrop({ reducedMotion }: { reducedMotion: boolean 
   }, [useWebgl, cloud, particles]);
 
   if (!useWebgl) return <DotCanvas2D cloud={cloud} reducedMotion={reducedMotion} />;
-  // keyed so a fresh canvas replaces one whose context was lost
-  return <canvas ref={ref} key="webgl" aria-hidden data-dot-renderer="webgl" className="fixed inset-0 -z-10 pointer-events-none w-full h-full" />;
+  // Keyed so a fresh canvas replaces one whose context was lost. It starts transparent and the
+  // engine fades it in after its first frame. Portalled to <body>: fixed positioning breaks inside
+  // ScrollSmoother's transformed content.
+  return createPortal(
+    <canvas
+      ref={ref}
+      key="webgl"
+      aria-hidden
+      data-dot-renderer="webgl"
+      className="fixed inset-0 -z-10 pointer-events-none w-full h-full opacity-0 transition-opacity duration-700 ease-out"
+    />,
+    document.body,
+  );
 }

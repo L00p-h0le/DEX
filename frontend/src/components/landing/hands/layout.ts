@@ -1,5 +1,6 @@
 import { extractSegmentedHands, type FramingMode } from './handSegmentation';
 import { MAX_PARTICLES, PARTICLE_FLOATS_PER_VERTEX, sampleHandParticles, type ParticleCloudData } from './particleSampler';
+import { currentScrollY } from '../scene';
 
 export type { ParticleCloudData };
 export { PARTICLE_FLOATS_PER_VERTEX };
@@ -62,7 +63,8 @@ export function measureHeroAnchor(): HeroBox | null {
   for (const selector of ['[data-hero-hands]', '[data-hero-card]']) {
     const el = document.querySelector(selector);
     const r = el?.getBoundingClientRect();
-    if (r && r.height > 0) return { x: r.left + window.scrollX, y: r.top + window.scrollY, w: r.width, h: r.height };
+    // page coordinates: the card's on-screen rect plus the same scroll the renderer shifts by
+    if (r && r.height > 0) return { x: r.left + window.scrollX, y: r.top + currentScrollY(), w: r.width, h: r.height };
   }
   return null;
 }

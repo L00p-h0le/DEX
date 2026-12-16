@@ -64,11 +64,55 @@ export function projectThrough(a: Anchor, w: number, h: number, x: number, y: nu
 export const scene = {
   /** continuous section position: 0 = hero … SECTIONS.length - 1 = footer */
   s: 0,
-  /** per-section scroll progress through its pinned area */
+  /** per-section progress through its held (formed) phase, 0..1: drives the pulse along shapes */
   local: new Array<number>(SECTIONS.length).fill(0),
-  /** pointer in CSS pixels (or off-screen) */
-  pointer: { x: -1e4, y: -1e4 },
+  /** true while the GSAP story drives `s`/`local` (then renderers skip `readScroll`) */
+  driven: false,
+  /** the smoothed scroll position while ScrollSmoother runs (else null: use window.scrollY) */
+  scrollY: null as number | null,
+  /** ScrollSmoother's scrollTo while it runs */
+  scrollTo: null as ((y: number) => void) | null,
 };
+
+/** The page's visual scroll position: ScrollSmoother's smoothed value when it runs. */
+export function currentScrollY(): number {
+  return scene.scrollY ?? window.scrollY;
+}
+
+/** Scrolls the page smoothly, through ScrollSmoother when it runs. */
+export function scrollPageTo(y: number) {
+  if (scene.scrollTo) scene.scrollTo(y);
+  else window.scrollTo({ top: y, behavior: 'smooth' });
+}
+
+type Point = [number, number];
+
+/**
+ * The ribbon's path into each section (index = destination section): two Bézier control points
+ * in viewport UV (0..1, y down; outside 0..1 is fine). The dots leave the previous shape, gather
+ * into a ribbon that sweeps across the page along this curve, and pour into the next shape. The
+ * feature text sits on the left and is hidden while the dots travel, so the paths may cross it.
+ */
+const PATHS: Partial<Record<SectionId, [Point, Point]>> = {
+  // from the hands (scrolled away above the viewport): a dive down the left, curling right
+  curve: [[0.12, 0.3], [0.22, 1.08]],
+  // a loop out through the left half
+  routing: [[0.04, 0.02], [0.08, 0.98]],
+  // an S across the page
+  pool: [[0.18, 1.12], [0.34, -0.16]],
+  // a low swing left, then up
+  oracle: [[0.02, 0.8], [0.42, -0.04]],
+  // a high arc left, then down
+  shield: [[0.14, -0.12], [0.04, 1.12]],
+  // up from below into the mark
+  logo: [[0.1, 1.08], [0.22, -0.06]],
+};
+
+/** The control points into section `to`, mirrored when the shapes sit on the left. */
+export function pathInto(to: SectionId, side: 'left' | 'right' = 'right'): [Point, Point] {
+  const p = PATHS[to] ?? [[0.5, 0.5], [0.5, 0.5]];
+  return side === 'left' ? [[1 - p[0][0], p[0][1]], [1 - p[1][0], p[1][1]]] : p;
+}
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 

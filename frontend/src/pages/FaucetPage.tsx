@@ -25,7 +25,6 @@ export function FaucetPage() {
   return (
     <div className="max-w-2xl mx-auto">
       <PageHeader
-        eyebrow="Get started"
         title="Faucet"
         description="Free test tokens for trying UNIDEX. Each address can claim each token once per hour."
       />

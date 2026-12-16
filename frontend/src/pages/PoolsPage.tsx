@@ -25,7 +25,6 @@ export function PoolsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Explore"
         title="Pools"
         description="Every pair the factory has deployed, read live from the chain. Click a pool for its curve and your position."
         actions={

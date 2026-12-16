@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowCounterClockwise, Check, Copy, SlidersHorizontal, Sparkle, X } from '@phosphor-icons/react';
 import { cx } from '../../utils/cx';
 import {
@@ -16,10 +17,14 @@ import {
 
 type SliderKey = keyof typeof RANGES;
 
-const GROUPS: { title: string; sliders: [SliderKey, string][]; toggles?: [keyof ShaderSettings & ('ambient' | 'halo'), string][] }[] = [
+const GROUPS: { title: string; sliders: [SliderKey, string][]; toggles?: [keyof ShaderSettings & ('ambient' | 'halo' | 'snap'), string][] }[] = [
   { title: 'Dots', sliders: [['particles', 'Particles (mobile: half)'], ['dotSize', 'Dot size'], ['drift', 'Drift'], ['twinkle', 'Twinkle']], toggles: [['ambient', 'Ambient motion']] },
   { title: 'Hands', sliders: [['handsScale', 'Size'], ['handsGap', 'Gap around the card (px)'], ['handsOffsetY', 'Vertical offset']], toggles: [['halo', 'Halo dust']] },
-  { title: 'Scroll morph', sliders: [['stagger', 'Stagger'], ['swirl', 'Swirl'], ['pulse', 'Pulse along shapes'], ['shapeSize', 'Shape size']] },
+  {
+    title: 'Scroll story',
+    sliders: [['travel', 'Transition length'], ['hold', 'Pause on each feature'], ['stagger', 'Ribbon length'], ['pathWidth', 'Ribbon width'], ['pathSweep', 'Ribbon sweep'], ['pulse', 'Pulse along shapes'], ['shapeSize', 'Shape size']],
+    toggles: [['snap', 'Snap to features']],
+  },
 ];
 
 /**
@@ -49,7 +54,8 @@ export default function ShaderTuner() {
     // switching to custom starts from the palette on screen
     set(palette === 'custom' && s.palette !== 'custom' ? { palette, customStops: [...stopsOf(s)] as Stops } : { palette });
 
-  return (
+  // portalled to <body>: fixed positioning breaks inside ScrollSmoother's transformed content
+  return createPortal(
     <aside aria-label="Shader settings" className="fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2">
       {open && (
         <div className="w-[min(22rem,calc(100vw-2rem))] max-h-[min(42rem,calc(100dvh-6rem))] overflow-y-auto rounded-2xl border border-line bg-surface/95 backdrop-blur shadow-elevated p-4 text-sm">
@@ -131,7 +137,7 @@ export default function ShaderTuner() {
               {g.sliders.map(([key, label]) => (
                 <Slider key={key} label={label} value={s[key]} range={RANGES[key]} onChange={(v) => set({ [key]: v })} />
               ))}
-              {g.title === 'Scroll morph' && (
+              {g.title === 'Scroll story' && (
                 <div className="flex items-center justify-between mt-2 text-xs">
                   <span className="text-muted">Shapes sit (desktop)</span>
                   <div className="flex gap-1">
@@ -163,7 +169,8 @@ export default function ShaderTuner() {
         Shader
         {changed && <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-label="modified" />}
       </button>
-    </aside>
+    </aside>,
+    document.body,
   );
 }
 

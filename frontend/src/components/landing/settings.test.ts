@@ -42,6 +42,16 @@ describe('shader settings', () => {
     expect(stopsOf(s)).toEqual(exported.customStops);
   });
 
+  it('reads the scroll-story settings and drops retired ones', () => {
+    const s = sanitize({ snap: false, hold: 9, pathWidth: -1, swirl: 2 });
+    expect(s.snap).toBe(false);
+    expect(s.hold).toBe(RANGES.hold.max);
+    expect(sanitize({ travel: 0 }).travel).toBe(RANGES.travel.min);
+    expect(s.pathWidth).toBe(RANGES.pathWidth.min);
+    expect('swirl' in s).toBe(false);
+    expect(sanitize({ snap: 'yes' }).snap).toBe(DEFAULT_SETTINGS.snap);
+  });
+
   it('updates and notifies, then resets', () => {
     let calls = 0;
     const off = shaderSettings.subscribe(() => calls++);

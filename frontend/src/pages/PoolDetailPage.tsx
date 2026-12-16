@@ -64,7 +64,6 @@ export function PoolDetailPage() {
       </nav>
 
       <PageHeader
-        eyebrow="Pool"
         title={`${token0.symbol}/${token1.symbol}`}
         description={
           <span className="inline-flex flex-wrap items-center gap-2 font-mono text-sm">

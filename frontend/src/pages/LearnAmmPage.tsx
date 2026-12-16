@@ -26,7 +26,6 @@ export function LearnAmmPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Learn"
         title="x · y = k"
         description="How a constant-product AMM prices a trade, on real pools. Nothing here sends a transaction."
       />

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { SHAPE_BUILDERS, type DotShape } from './shapes';
-import { anchorFor, projectThrough, readScroll, scene, SECTIONS, type SectionId } from './scene';
+import { anchorFor, currentScrollY, projectThrough, readScroll, scene, SECTIONS, type SectionId } from './scene';
 import { layoutHands, measureHeroAnchor, PARTICLE_FLOATS_PER_VERTEX, type HandsLayout, type ParticleCloudData } from './hands/layout';
 import { hexToRgb, shaderSettings, stopsOf } from './settings';
 
@@ -63,7 +64,7 @@ export function DotCanvas2D({ cloud, reducedMotion }: { cloud?: ParticleCloudDat
     const drawHands = (alpha: number, t: number) => {
       if (!hands || !cloud || alpha <= 0) return;
       const count = Math.min(n, cloud.count);
-      const dy = -window.scrollY;
+      const dy = -currentScrollY();
       const halo = shaderSettings.get().halo;
       for (let i = 0; i < count; i++) {
         const v = i * PARTICLE_FLOATS_PER_VERTEX;
@@ -97,7 +98,7 @@ export function DotCanvas2D({ cloud, reducedMotion }: { cloud?: ParticleCloudDat
     let raf = 0;
     const frame = (ms: number) => {
       const t = ms / 1000;
-      readScroll(Array.from(document.querySelectorAll<HTMLElement>('[data-dot-section]')), h);
+      if (!scene.driven) readScroll(Array.from(document.querySelectorAll<HTMLElement>('[data-dot-section]')), h);
       stops = stopsOf(shaderSettings.get()).map(hexToRgb);
       syncHands();
       ctx.clearRect(0, 0, w, h);
@@ -126,5 +127,6 @@ export function DotCanvas2D({ cloud, reducedMotion }: { cloud?: ParticleCloudDat
     };
   }, [cloud, reducedMotion]);
 
-  return <canvas ref={ref} aria-hidden className="fixed inset-0 -z-10 pointer-events-none w-full h-full" />;
+  // portalled to <body>: fixed positioning breaks inside ScrollSmoother's transformed content
+  return createPortal(<canvas ref={ref} aria-hidden className="fixed inset-0 -z-10 pointer-events-none w-full h-full" />, document.body);
 }

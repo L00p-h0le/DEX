@@ -74,7 +74,7 @@ async function buildConfig(): Promise<Config> {
     },
     // Keep the modal focused on connecting a wallet
     features: { analytics: false, email: false, socials: false, swaps: false, onramp: false },
-    themeMode: document.documentElement.classList.contains('dark') ? 'dark' : 'light',
+    themeMode: 'light',
     themeVariables: {
       '--w3m-accent': '#BD1F6E',
       '--w3m-color-mix': '#2A0C1B',

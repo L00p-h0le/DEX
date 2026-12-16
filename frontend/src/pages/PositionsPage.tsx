@@ -26,7 +26,6 @@ export function PositionsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Portfolio"
         title="Positions"
         description="Your liquidity across every pool: what your LP tokens are worth in the underlying tokens right now."
         actions={

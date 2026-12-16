@@ -147,15 +147,15 @@ dialog.app-dialog::backdrop {
 }
 
 /*
- * GSAP reveals (components/landing/reveal.ts). Elements that reveal on load start hidden so they
+ * GSAP reveals (components/landing/story.ts). Elements that reveal on load start hidden so they
  * don't flash before the gsap chunk arrives; reveal.ts removes the attribute once its tweens own
- * them. If that never happens (the chunk fails), the failsafe shows them after 1.5s anyway.
+ * them. If that never happens (the chunk fails), the failsafe shows them after 3s anyway.
  * Reduced motion: never hidden.
  */
 @media (prefers-reduced-motion: no-preference) {
   [data-reveal-pending] {
     opacity: 0;
-    animation: reveal-failsafe 0s linear 1.5s forwards;
+    animation: reveal-failsafe 0s linear 3s forwards;
   }
 }
 
