@@ -1,7 +1,8 @@
 /**
- * The footer's call to action: a light card with an animated dotted wave along its bottom, an
- * eyebrow, a headline, a line of copy and two buttons. Supplied as-is; only the headline's
- * wording was changed (to "Ready to swap on UNIDEX").
+ * The footer's call to action: a light card with an animated dotted wave along its bottom, a
+ * headline and two buttons. Supplied as-is, then: the headline's wording ("Ready to swap on
+ * UNIDEX"), no eyebrow or copy line, a white-to-soft-pink background, an edge that fades in from
+ * nothing at the top, and sizes that follow the screen height so it fits one screen with the footer.
  */
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
@@ -205,12 +206,31 @@ export function FooterCta({
           position: relative;
           isolation: isolate;
           overflow: hidden;
-          background: #ffedf5;
+          /* the card may be stretched to fill the closing screen: keep its content centred */
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          /* white at the top, slowly fading to soft pink at the bottom */
+          background: linear-gradient(180deg, #ffffff 0%, #fff7fa 35%, #ffeef5 70%, #ffe4ef 100%);
           border-radius: 2.25rem;
           color: #2a0c1b;
-          box-shadow:
-            inset 0 0 0 1px #f5d3e4,
-            0 12px 36px -24px #92225d38;
+          box-shadow: 0 18px 40px -30px #92225d30;
+        }
+
+        /* the card's edge: invisible at the top, growing in towards the bottom, so the card
+           emerges from the page instead of being outlined against it */
+        .ud-footer-cta::before {
+          content: '';
+          position: absolute;
+          inset: 0;
+          z-index: 1;
+          border-radius: inherit;
+          padding: 1px;
+          background: linear-gradient(180deg, rgba(245, 211, 228, 0) 0%, rgba(245, 211, 228, 0.35) 40%, #f2c6dc 100%);
+          -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+          -webkit-mask-composite: xor;
+          mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+          pointer-events: none;
         }
 
         .ud-cta-art {
@@ -236,37 +256,25 @@ export function FooterCta({
         .ud-cta-content {
           box-sizing: border-box;
           max-width: 48rem;
-          padding: 4rem;
+          /* sized from the screen's height too, so the card and the site footer fit one screen */
+          padding: clamp(2rem, 6.5dvh, 4rem) 4rem;
         }
 
-        .ud-cta-eyebrow {
-          margin: 0 0 1.25rem;
-          color: #bd1f6e;
-          font-family: "JetBrains Mono", monospace;
-          font-size: 0.875rem;
-          font-weight: 400;
-          line-height: 1.43;
-          letter-spacing: 0.04em;
-        }
 
         .ud-cta-title {
-          margin: 0 0 1.5rem;
+          margin: 0 0 clamp(1.25rem, 3.5dvh, 2.25rem);
           color: #2a0c1b;
           font-family: "Inter Tight", sans-serif;
-          font-size: clamp(2.2rem, min(4.6vw, 8dvh), 4.25rem);
+          font-size: clamp(2.2rem, min(4.6vw, 7dvh), 4.25rem);
           font-weight: 700;
           line-height: 0.95;
           letter-spacing: -0.05em;
         }
 
-        .ud-cta-description {
-          max-width: 36rem;
-          margin: 0 0 2.5rem;
-          color: #694759;
-          font-family: "Plus Jakarta Sans", sans-serif;
-          font-size: 1.25rem;
-          line-height: 1.625;
-          font-weight: 400;
+
+        /* the wordmark's U, in the site's accent like the header and footer logos */
+        .ud-cta-accent {
+          color: var(--primary, #bd1f6e);
         }
 
         .ud-cta-actions {
@@ -346,15 +354,6 @@ export function FooterCta({
           .ud-footer-cta {
             padding-bottom: 24px;
           }
-
-          .ud-cta-content {
-            padding-block: 2.5rem;
-          }
-
-          .ud-cta-description {
-            margin-bottom: 1.75rem;
-            font-size: 1.125rem;
-          }
         }
 
         @media (max-width: 960px) {
@@ -390,15 +389,6 @@ export function FooterCta({
           .ud-cta-content {
             padding: 2.5rem 1.5rem;
           }
-
-          .ud-cta-eyebrow {
-            font-size: 0.75rem;
-          }
-
-          .ud-cta-description {
-            font-size: 1rem;
-            margin-bottom: 2rem;
-          }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -415,19 +405,9 @@ export function FooterCta({
         <DottedWave />
 
         <div className="ud-cta-content">
-          <p className="ud-cta-eyebrow">
-            Open Protocol · Sepolia Testnet
-          </p>
-
           <h2 id={titleId} className="ud-cta-title">
-            Ready to swap on UNIDEX
+            Ready to swap on <span className="ud-cta-accent">U</span>NIDEX
           </h2>
-
-          <p className="ud-cta-description">
-            Claim free test tokens from the faucet, route multi-hop
-            trades across live pools, or read the full contract suite
-            on GitHub.
-          </p>
 
           <div className="ud-cta-actions">
             <button

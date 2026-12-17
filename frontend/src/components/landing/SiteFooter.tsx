@@ -23,6 +23,7 @@ const COLUMNS: { title: string; links: FooterLink[] }[] = [
       { label: 'Overview', section: 'top' },
       { label: 'Capabilities', section: 'features' },
       { label: 'Liquidity Pools', section: 'pools' },
+      { label: 'Test Tokens', section: 'faucet' },
       { label: 'Contracts', href: `${REPO}/tree/main/contracts/src` },
     ],
   },
@@ -69,16 +70,14 @@ function FooterItem({ link }: { link: FooterLink }) {
 export function SiteFooter() {
   return (
     <footer className="border-t border-line">
-      <div className="max-w-6xl mx-auto px-4 pt-14 pb-8">
+      <div className="max-w-6xl mx-auto px-4 pt-10 pb-6">
         <div className="grid gap-10 md:grid-cols-12">
           <div className="md:col-span-5">
-            <div className="flex items-center gap-3 mb-4">
-              <span aria-hidden className="grid place-items-center w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary-hover text-on-accent font-display font-bold text-lg shadow-soft">
-                U
-              </span>
-              <span className="font-display font-bold text-xl tracking-[-0.02em] text-ink">UNIDEX</span>
-            </div>
-            <p className="m-0 mb-4 max-w-[30rem] text-[17px] leading-relaxed text-ink/80">
+            {/* the wordmark in the display headings' style, the U in the accent colour like the header's */}
+            <p className="m-0 mb-3 font-display font-bold text-[2.25rem] leading-none tracking-[-0.05em] text-ink">
+              <span className="text-primary">U</span>NIDEX
+            </p>
+            <p className="m-0 mb-3 max-w-[30rem] text-base leading-relaxed text-ink/80">
               Constant-product automated market maker with graph-wide three-hop routing, EIP-2612 permit withdrawals, and 24-hour TWAP oracles.
             </p>
             <p className="m-0 text-sm text-muted">Sepolia testnet deployment · Testnet tokens carry no monetary value</p>
@@ -87,8 +86,8 @@ export function SiteFooter() {
           <nav aria-label="Footer" className="md:col-span-7 grid grid-cols-2 sm:grid-cols-3 gap-8">
             {COLUMNS.map((col) => (
               <div key={col.title}>
-                <h2 className="m-0 mb-4 font-display font-semibold text-base text-ink">{col.title}</h2>
-                <ul className="m-0 p-0 list-none flex flex-col gap-3">
+                <h2 className="m-0 mb-3 font-display font-semibold text-base text-ink">{col.title}</h2>
+                <ul className="m-0 p-0 list-none flex flex-col gap-2">
                   {col.links.map((link) => (
                     <li key={link.label}>
                       <FooterItem link={link} />
@@ -100,7 +99,7 @@ export function SiteFooter() {
           </nav>
         </div>
 
-        <div className="mt-12 pt-6 border-t border-line flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted">
+        <div className="mt-8 pt-5 border-t border-line flex flex-wrap items-center justify-between gap-x-6 gap-y-3 text-sm text-muted">
           <span>© {new Date().getFullYear()} UNIDEX · Open-source constant-product DEX</span>
           <span className="flex items-center gap-3">
             {[

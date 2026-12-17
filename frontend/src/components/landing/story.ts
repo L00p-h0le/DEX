@@ -70,23 +70,17 @@ function revealHero(root: HTMLElement): gsap.Context {
   return gsap.context(() => {
     const title = root.querySelector<HTMLElement>('[data-reveal="hero-title"]');
     const card = root.querySelector<HTMLElement>('[data-reveal="hero-card"]');
-    const cta = root.querySelector<HTMLElement>('[data-reveal="hero-cta"]');
     // Starting states are set explicitly before the CSS pre-hide is released: a from() tween placed
-    // later in a timeline doesn't render its start until it begins, which let the card and buttons
-    // flash visible for a moment.
+    // later in a timeline doesn't render its start until it begins, which let the card flash
+    // visible for a moment.
     const chars = title ? SplitText.create(title, { type: 'chars,lines', mask: 'lines' }) : undefined;
     if (chars) padMasks(chars.masks);
     if (chars) gsap.set(chars.chars, { yPercent: 115 });
     if (card) gsap.set(card, { autoAlpha: 0 });
-    const buttons = cta ? [...cta.children] : [];
-    // the buttons carry a CSS colour/opacity transition, which would ease gsap.set's opacity 0 in
-    // over ~200ms (a visible flash): switch it off until the reveal is done
-    if (buttons.length) gsap.set(buttons, { autoAlpha: 0, y: 16, transition: 'none' });
 
     const tl = gsap.timeline({ delay: 0.05 });
     if (chars) tl.to(chars.chars, { yPercent: 0, duration: 1.2, ease: 'expo.out', stagger: 0.06 }, 0);
     if (card) tl.to(card, { autoAlpha: 1, duration: 1, ease: 'power2.out' }, 0.25);
-    if (buttons.length) tl.to(buttons, { autoAlpha: 1, y: 0, duration: 0.9, ease: 'expo.out', stagger: 0.08, clearProps: 'transition' }, 0.45);
     // the tweens now hold the starting state, so the CSS pre-hide can go
     releasePending(root);
   }, root);

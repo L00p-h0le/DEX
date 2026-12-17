@@ -2,12 +2,12 @@ import { lazy, Suspense, useCallback, useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router';
 import { useReducedMotion } from 'motion/react';
 import { SwapCard } from '../components/swap/SwapCard';
-import { ButtonLink } from '../components/ui/ButtonLink';
 import { scrollPageTo } from '../components/landing/scene';
 import { tunerEnabled } from '../components/landing/settings';
 import { FeatureBento } from '../components/landing/FeatureBento';
 import { PoolsSection } from '../components/landing/PoolsSection';
 import { FooterCta } from '../components/landing/FooterCta';
+import { FaucetSection } from '../components/landing/FaucetSection';
 import { SectionHeading } from '../components/landing/SectionHeading';
 import { SiteFooter } from '../components/landing/SiteFooter';
 
@@ -58,8 +58,8 @@ export function SwapPage() {
         {tunerEnabled && <Tuners />}
       </Suspense>
 
-      {/* Hero: the swap card sits in the gap between the hands. The title, card and buttons stay
-          hidden until the story reveals them (a CSS failsafe shows them if it never does). */}
+      {/* Hero: the swap card sits in the gap between the hands. The title and card stay hidden
+          until the story reveals them (a CSS failsafe shows them if it never does). */}
       <section aria-labelledby="hero-title" className="min-h-[calc(100dvh-4rem)] flex flex-col items-center justify-center px-4 py-10">
         {/* on narrow screens the hands can't flank the card: they get this slot above the title */}
         <div data-hero-hands aria-hidden className="md:hidden h-[38vw] w-full shrink-0" />
@@ -74,28 +74,40 @@ export function SwapPage() {
         <div data-hero-card data-reveal="hero-card" data-reveal-pending className="w-full max-w-[25rem]">
           <SwapCard defaultPair={{ in: 'USDC', out: 'WETH' }} />
         </div>
-        <div data-reveal="hero-cta" data-reveal-pending className="mt-6 flex flex-wrap justify-center gap-3">
-          <ButtonLink to="/pools" variant="outline">
-            Explore pools
-          </ButtonLink>
-          <ButtonLink to="/faucet" variant="outline">
-            Get test tokens
-          </ButtonLink>
+      </section>
+
+      {/* Below the hero the page is a stack of full-width sheets, each with rounded top corners laid
+          over the one before it: the capabilities (pink), the pools and the faucet (soft pink),
+          then the closing screen (page colour) with the call to action and the footer. Each
+          sheet's wrapper carries the previous sheet's colour, so it shows behind the corners. */}
+      <section
+        id="features"
+        aria-labelledby="features-title"
+        className="mt-16 md:mt-24 bg-[#ffb8f3] rounded-t-[1.75rem] md:rounded-t-[2.25rem] py-20 md:py-28"
+      >
+        <div className="max-w-6xl mx-auto px-4">
+          <SectionHeading id="features-title" eyebrow="Protocol Capabilities" title="Built from the curve up." />
+          <FeatureBento onTryMultiHop={tryMultiHop} />
         </div>
       </section>
 
-      <section id="features" aria-labelledby="features-title" className="max-w-6xl mx-auto px-4 pt-20 md:pt-28">
-        <SectionHeading id="features-title" eyebrow="Protocol Capabilities" title="Built from the curve up." />
-        <FeatureBento onTryMultiHop={tryMultiHop} />
-      </section>
-
-      <PoolsSection />
-
-      <div className="max-w-[96rem] mx-auto px-4 md:px-8 pb-16 md:pb-24">
-        <FooterCta titleId="cta-title" onOpenSwap={toTop} />
+      <div className="bg-[#ffb8f3]">
+        <div className="bg-[#fef4ff] rounded-t-[1.75rem] md:rounded-t-[2.25rem]">
+          <PoolsSection />
+          <FaucetSection />
+        </div>
       </div>
 
-      <SiteFooter />
+      {/* the closing screen: one viewport tall at least, the footer at its bottom and the card
+          filling the rest, so when scrolling ends both sit together in view */}
+      <div className="bg-[#fef4ff]">
+        <div data-closing className="bg-bg rounded-t-[1.75rem] md:rounded-t-[2.25rem] min-h-[100dvh] flex flex-col">
+          <div className="flex-1 flex flex-col w-full max-w-[96rem] mx-auto px-4 md:px-8 pt-6 md:pt-8 pb-6 md:pb-8 [&>.ud-footer-cta]:flex-1">
+            <FooterCta titleId="cta-title" onOpenSwap={toTop} />
+          </div>
+          <SiteFooter />
+        </div>
+      </div>
     </div>
   );
 }
