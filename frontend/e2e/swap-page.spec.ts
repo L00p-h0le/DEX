@@ -115,7 +115,8 @@ test.describe('swap page (swap card + hero shader + bento + pools + footer)', ()
     const context = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await context.newPage();
     await page.goto('/swap');
-    await expect(page.locator('canvas[aria-hidden]')).toHaveCount(1);
+    // the 2D dot field (MagicBento's star canvases are aria-hidden too, so match the renderer)
+    await expect(page.locator('canvas[data-dot-renderer="2d"]')).toHaveCount(1);
     // no smoother and no reveals: every section heading is there without scrolling to it
     await page.mouse.wheel(0, 3000);
     await expect(page.getByRole('heading', { name: 'Built from the curve up.' })).toBeVisible();

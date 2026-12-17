@@ -100,5 +100,5 @@ export function DotCanvas2D({ cloud, reducedMotion }: { cloud?: ParticleCloudDat
   }, [cloud, reducedMotion]);
 
   // portalled to <body>: fixed positioning breaks inside ScrollSmoother's transformed content
-  return createPortal(<canvas ref={ref} aria-hidden className="fixed inset-0 -z-10 pointer-events-none w-full h-full" />, document.body);
+  return createPortal(<canvas ref={ref} aria-hidden data-dot-renderer="2d" className="fixed inset-0 -z-10 pointer-events-none w-full h-full" />, document.body);
 }

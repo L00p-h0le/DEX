@@ -4,6 +4,7 @@ import { ChartBar, Clock, Function as FunctionIcon, Lightning, Path, ShieldCheck
 import MagicBento, { type MagicBentoItem } from './MagicBento';
 import { useBentoSettings, type CardId, type CardSetting } from './bentoSettings';
 import { useShaderSettings } from './settings';
+import { SAMPLE_POOLS, SAMPLE_VOLUME_BUCKETS } from './samplePools';
 import { usePoolStats } from '../../hooks/usePoolStats';
 import { useVolumeBuckets } from '../../hooks/useVolume24h';
 import { formatUsd } from '../../utils/format';
@@ -363,26 +364,33 @@ function FlashArt() {
 
 /**
  * Live numbers in MagicBento's dashboard layout: the last 24h of volume across every pool, in 2-hour
- * bars, from the indexer. Without one (or before any trades) it shows each pool's TVL from the chain.
+ * bars, from the indexer. Without one (or before any trades) it shows each pool's TVL from the chain;
+ * with no pools on the network at all, labelled sample numbers (samplePools.ts).
  * The bars use MagicBento's own bar classes, so they grow in with the card.
  */
 function AnalyticsArt() {
-  const { rows } = usePoolStats();
+  const { rows, isLoading, error } = usePoolStats();
   const buckets = useVolumeBuckets(rows);
   const volume = buckets?.reduce((a, b) => a + b, 0);
-  const live = volume !== undefined && volume > 0;
-  // live: 12 two-hour bars of volume; otherwise one labelled bar per pool's TVL
-  const bars = live ? buckets!.map((v) => ({ v, label: undefined as string | undefined })) : rows.map((r) => ({ v: r.tvl ?? 0, label: `${r.token0.symbol}/${r.token1.symbol}` }));
-  const value = live ? volume : rows.reduce((a, r) => a + (r.tvl ?? 0), 0);
+  const sample = !isLoading && (!!error || rows.length === 0);
+  const live = !sample && volume !== undefined && volume > 0;
+  // live or sample: 12 two-hour bars of volume; otherwise one labelled bar per pool's TVL
+  const bars = sample
+    ? SAMPLE_VOLUME_BUCKETS.map((v) => ({ v, label: undefined as string | undefined }))
+    : live
+      ? buckets!.map((v) => ({ v, label: undefined as string | undefined }))
+      : rows.map((r) => ({ v: r.tvl ?? 0, label: `${r.token0.symbol}/${r.token1.symbol}` }));
+  const value = sample ? SAMPLE_POOLS.reduce((a, p) => a + p.volume24h, 0) : live ? volume : rows.reduce((a, r) => a + (r.tvl ?? 0), 0);
+  const note = sample ? '24h volume · sample data' : live ? '24h volume · all pools' : 'TVL · live from chain';
   const peak = Math.max(0, ...bars.map((b) => b.v));
   return (
     <div className="magic-bento__bars flex min-h-0 flex-1 flex-col">
       <div className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
         <span className="text-[15px] leading-[18px] font-semibold tracking-[-0.02em] text-[color:var(--mb-ink)] tabular-nums">
-          {rows.length ? formatUsd(value) : '—'}
+          {sample || rows.length ? formatUsd(value) : '—'}
         </span>
         <span className="min-w-0 overflow-hidden text-ellipsis text-[11.5px] leading-[14px] text-[color:var(--mb-muted)]">
-          {live ? '24h volume · all pools' : 'TVL · live from chain'}
+          {note}
         </span>
       </div>
       <div className="mt-2 flex min-h-0 flex-1 gap-[5px]">
