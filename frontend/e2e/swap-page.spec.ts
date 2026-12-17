@@ -70,7 +70,7 @@ test.describe('swap page (swap card + hero shader + bento + pools + footer)', ()
     await page.goto('/swap');
     await expect(page.getByLabel('You pay')).toBeVisible();
     await scrollToIt(page, page.locator('footer'));
-    await expect(page.getByRole('heading', { name: 'Ready to swap on open curve math?' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ready to swap on UNIDEX' })).toBeVisible();
     const footer = page.getByRole('navigation', { name: 'Footer' });
     await expect(footer.getByRole('link', { name: /GitHub Repository/ })).toHaveAttribute('href', /github\.com/);
     // in-page items scroll to their section
@@ -121,7 +121,7 @@ test.describe('swap page (swap card + hero shader + bento + pools + footer)', ()
     await expect(page.getByRole('heading', { name: 'Built from the curve up.' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Smart routing' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Explore pools and model fee yield.' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Ready to swap on open curve math?' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ready to swap on UNIDEX' })).toBeVisible();
     await context.close();
   });
 });

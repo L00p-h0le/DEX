@@ -1,9 +1,12 @@
-import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { ChartBar, Clock, Function as FunctionIcon, Lightning, Path, ShieldCheck, Signature } from '@phosphor-icons/react';
 import MagicBento, { type MagicBentoItem } from './MagicBento';
 import { useBentoSettings, type CardId, type CardSetting } from './bentoSettings';
 import { useShaderSettings } from './settings';
+import { usePoolStats } from '../../hooks/usePoolStats';
+import { useVolumeBuckets } from '../../hooks/useVolume24h';
+import { formatUsd } from '../../utils/format';
 
 const REPO = 'https://github.com/L00p-h0le/DEX';
 
@@ -125,7 +128,7 @@ function cardCatalogue({ go, onTryMultiHop }: { go: (to: string) => void; onTryM
       icon: <ChartBar size={15} weight="bold" />,
       title: 'Live analytics',
       description: 'Spot vs. TWAP charts, hourly volume and fee APR for every pool.',
-      visual: <VolumeArt />,
+      visual: <AnalyticsArt />,
       onClick: () => go('/pools'),
     },
     trust: {
@@ -150,46 +153,130 @@ const accent = (a: number) => `rgba(var(--mb-accent-rgb), ${a})`;
 const vars = (v: Record<string, string | number>) => v as CSSProperties;
 
 const VISUAL_STYLE = `
-@keyframes fb-travel { from { offset-distance: 0%; } to { offset-distance: 100%; } }
-@keyframes fb-pulse { 0%, 100% { opacity: .35; } 50% { opacity: 1; } }
 @keyframes fb-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes fb-slide { from { left: 0%; } to { left: calc(100% - 6px); } }
+@keyframes fb-step {
+  0%, 30% { background: rgb(var(--mb-accent-rgb)); color: #fff; box-shadow: 0 0 0 3px rgba(var(--mb-accent-rgb), .18); }
+  34%, 100% { background: var(--mb-tile); color: var(--mb-ink); box-shadow: var(--mb-tile-shadow), inset 0 0 0 1px var(--mb-tile-edge); }
+}
+@keyframes fb-link { 0%, 22% { transform: scaleX(0); opacity: 1; } 33%, 40% { transform: scaleX(1); opacity: 1; } 52%, 100% { transform: scaleX(1); opacity: 0; } }
 .fb-slide { animation: fb-slide 2.6s cubic-bezier(.65,0,.35,1) infinite alternate; }
-.fb-travel { offset-rotate: 0deg; animation: fb-travel 2.6s cubic-bezier(.65,0,.35,1) infinite; }
-.fb-pulse { animation: fb-pulse 2.4s ease-in-out infinite; }
 .fb-draw { stroke-dasharray: 1; animation: fb-draw 1.4s cubic-bezier(.65,0,.35,1) both; }
-@media (prefers-reduced-motion: reduce) { .fb-travel, .fb-pulse, .fb-draw, .fb-slide { animation: none; } .fb-travel { offset-distance: 50%; } .fb-slide { left: 50%; } }
+.fb-step { animation: fb-step 3.6s ease-in-out infinite; }
+.fb-link { transform: scaleX(0); transform-origin: left; animation: fb-link 3.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .fb-draw, .fb-slide, .fb-step, .fb-link { animation: none; }
+  .fb-slide { left: 50%; }
+  .fb-step[data-final] { background: rgb(var(--mb-accent-rgb)); color: #fff; }
+}
 `;
 
 const mono = 'font-mono tabular-nums';
 
-/** x·y = k: the curve, faint axes, and a trade's slide along it highlighted. */
-function CurveArt() {
-  // the hyperbola y = k/x in a 200×120 box
-  const pts = Array.from({ length: 48 }, (_, i) => {
-    const x = 18 + i * 3.8;
-    return [x, Math.min(118, 1500 / x)] as const;
+// x·y = k drawn in a 400×260 box: the origin sits at (O_X, O_Y), and y = k/x is plotted in
+// box units from there, clipped where the curve leaves the top of the plot
+const O_X = 34;
+const O_Y = 236;
+const TOP = 214; // tallest y plotted (box units above the X axis)
+const K = 6600;
+const A_X = 48; // the hollow point: the pool before the trade
+const B_FROM = 74; // the filled point glides between these x's (the pool after the trade)
+const B_TO = 210;
+const B_REST = 112; // where it rests under reduced motion
+
+const toBox = (x: number, y: number) => [O_X + x, O_Y - y] as const;
+function hyperbola(k: number) {
+  const start = k / TOP;
+  const pts = Array.from({ length: 72 }, (_, i) => {
+    const x = start * Math.pow(356 / start, i / 71); // log-spaced: dense where it bends
+    return toBox(x, k / x);
   });
-  const d = `M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L')}`;
-  const trade = pts.slice(9, 19);
-  const td = `M${trade.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L')}`;
-  const [ax, ay] = trade[0];
-  const [bx, by] = trade[trade.length - 1];
+  return `M${pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' L')}`;
+}
+const guides = (x: number) => {
+  const [bx, by] = toBox(x, K / x);
+  return `M${bx.toFixed(1)},${by.toFixed(1)} V${O_Y} M${bx.toFixed(1)},${by.toFixed(1)} H${O_X}`;
+};
+const FAN = Array.from({ length: 14 }, (_, i) => ({ d: hyperbola(K * (1 - 0.055 * (i + 1))), alpha: 0.3 * (1 - i / 14) + 0.04 }));
+const MAIN = hyperbola(K);
+
+/** x·y = k: the constant-product curve over a fan of smaller ones, a trade gliding along it. */
+function CurveArt() {
+  const dot = useRef<SVGCircleElement>(null);
+  const lines = useRef<SVGPathElement>(null);
+
+  useEffect(() => {
+    const point = dot.current;
+    const guide = lines.current;
+    const host = point?.ownerSVGElement;
+    if (!point || !guide || !host) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let frame = 0;
+    let visible = false;
+    let elapsed = 0;
+    let last = 0;
+
+    const place = (x: number) => {
+      const [bx, by] = toBox(x, K / x);
+      point.setAttribute('cx', bx.toFixed(1));
+      point.setAttribute('cy', by.toFixed(1));
+      guide.setAttribute('d', guides(x));
+    };
+    const tick = (now: number) => {
+      if (last) elapsed += Math.min(80, now - last);
+      last = now;
+      const t = (elapsed % 5200) / 2600; // there and back, 2.6s each way
+      const u = t < 1 ? t : 2 - t;
+      const eased = u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2;
+      place(B_FROM + (B_TO - B_FROM) * eased);
+      frame = requestAnimationFrame(tick);
+    };
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      last = 0;
+      if (reduced.matches) return place(B_REST);
+      if (visible && !document.hidden) frame = requestAnimationFrame(tick);
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
+    observer.observe(host);
+    reduced.addEventListener('change', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      reduced.removeEventListener('change', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+
+  const [ax, ay] = toBox(A_X, K / A_X);
+  const [rx, ry] = toBox(B_REST, K / B_REST);
   return (
-    <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-baseline gap-2 whitespace-nowrap">
-        <span className={`${mono} text-[15px] font-semibold text-[color:var(--mb-ink)]`}>Δy = 1,994</span>
-        <span className={`${mono} text-[11.5px] text-[color:var(--mb-muted)]`}>for 1 WETH · 0.30% fee</span>
-      </div>
-      <svg viewBox="0 0 200 120" preserveAspectRatio="xMidYMid meet" className="mt-2 flex-1 min-h-0 w-full overflow-visible">
-        <path d="M14 4 V116 H198" fill="none" stroke="var(--mb-line)" strokeWidth="1" />
-        <path d={d} fill="none" stroke={accent(0.35)} strokeWidth="2" strokeLinecap="round" className="fb-draw" pathLength={1} />
-        <path d={td} fill="none" stroke={ACCENT} strokeWidth="3.5" strokeLinecap="round" />
-        <path d={`M${ax},${ay} V116 M${bx},${by} V116`} stroke={accent(0.3)} strokeDasharray="2 3" />
-        <circle cx={ax} cy={ay} r="3.5" fill="var(--mb-ring, #fff)" stroke={ACCENT} strokeWidth="2" />
-        <circle r="4" fill={ACCENT} className="fb-travel" style={{ offsetPath: `path('${td}')` }} />
-      </svg>
-    </div>
+    <svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid meet" className="block h-full w-full min-h-0 overflow-visible" aria-hidden>
+      <defs>
+        <pattern id="fb-grid" width="18" height="18" patternUnits="userSpaceOnUse">
+          <circle cx="9" cy="9" r="1" fill={accent(0.16)} />
+        </pattern>
+      </defs>
+      <rect x="0" y="0" width="400" height="260" fill="url(#fb-grid)" />
+      <path d={`M${O_X} 14 V${O_Y} H392`} fill="none" stroke="var(--mb-muted)" strokeOpacity="0.5" strokeWidth="1.25" />
+      <text x={O_X - 4} y="9" textAnchor="middle" className="font-mono" fontSize="11" fill="var(--mb-muted)">Y</text>
+      <text x="394" y={O_Y + 16} textAnchor="end" className="font-mono" fontSize="11" fill="var(--mb-muted)">X</text>
+      {FAN.map((f, i) => (
+        <path key={i} d={f.d} fill="none" stroke={accent(f.alpha)} strokeWidth="1" />
+      ))}
+      <path d={MAIN} fill="none" stroke={ACCENT} strokeWidth="3" strokeLinecap="round" className="fb-draw" pathLength={1} />
+      <text x="282" y="92" textAnchor="middle" className="font-display" fontSize="46" fontWeight="700" letterSpacing="-1.5" fill={ACCENT}>
+        x · y = k
+      </text>
+      <path d={`M${ax},${ay} V${O_Y} M${ax},${ay} H${O_X}`} fill="none" stroke={accent(0.55)} strokeWidth="1.25" strokeDasharray="3 4" />
+      <path ref={lines} d={guides(B_REST)} fill="none" stroke={accent(0.55)} strokeWidth="1.25" strokeDasharray="3 4" />
+      <circle cx={ax} cy={ay} r="6" fill="var(--mb-secondary-ink, #fff)" stroke={ACCENT} strokeWidth="2.5" />
+      <circle ref={dot} cx={rx} cy={ry} r="7" fill={ACCENT} />
+    </svg>
   );
 }
 
@@ -240,7 +327,7 @@ function PermitArt() {
       <span className={`${mono} text-[11px] text-[color:var(--mb-muted)] truncate`}>permit(owner, router, liquidity, deadline)</span>
       <div className="flex items-center justify-between gap-2">
         <span className="text-[12px] text-[color:var(--mb-muted)] line-through">approve() · gas</span>
-        <span className="fb-pulse rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: accent(0.14), color: ACCENT }}>
+        <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: ACCENT, boxShadow: `0 0 0 3px ${accent(0.16)}` }}>
           Signed · 0 gas
         </span>
       </div>
@@ -248,16 +335,24 @@ function PermitArt() {
   );
 }
 
-/** Borrow → use → repay, all in one transaction. */
+/** Borrow → trade → repay, all in one transaction: each step lights in turn. */
 function FlashArt() {
   const steps = ['Borrow', 'Trade', 'Repay'];
+  // a 3.6s loop, a third per step: negative delays start each step at its place in the loop
+  const delay = (i: number) => vars({ animationDelay: `${i === 0 ? 0 : -(3 - i) * 1.2}s` });
   return (
     <div className="flex flex-col gap-2 w-full max-w-[280px] mx-auto">
       <div className="flex items-center gap-1.5">
         {steps.map((step, i) => (
           <span key={step} className="contents">
-            <span className={`${pill} whitespace-nowrap`} style={i === 2 ? { color: ACCENT } : undefined}>{step}</span>
-            {i < steps.length - 1 && <span className="flex-1 h-px min-w-2 [background:var(--mb-line)]" />}
+            <span className={`${pill} fb-step whitespace-nowrap`} data-final={i === steps.length - 1 ? '' : undefined} style={delay(i)}>
+              {step}
+            </span>
+            {i < steps.length - 1 && (
+              <span className="relative flex-1 h-px min-w-2 [background:var(--mb-line)]">
+                <span className="fb-link absolute inset-0" style={{ ...delay(i), background: ACCENT }} />
+              </span>
+            )}
           </span>
         ))}
       </div>
@@ -266,18 +361,41 @@ function FlashArt() {
   );
 }
 
-/** Hourly volume bars, the latest hour highlighted. */
-function VolumeArt() {
-  const bars = [18, 30, 24, 42, 36, 54, 40, 62, 48, 70, 58, 84, 66, 76, 52, 90];
+/**
+ * Live numbers in MagicBento's dashboard layout: the last 24h of volume across every pool, in 2-hour
+ * bars, from the indexer. Without one (or before any trades) it shows each pool's TVL from the chain.
+ * The bars use MagicBento's own bar classes, so they grow in with the card.
+ */
+function AnalyticsArt() {
+  const { rows } = usePoolStats();
+  const buckets = useVolumeBuckets(rows);
+  const volume = buckets?.reduce((a, b) => a + b, 0);
+  const live = volume !== undefined && volume > 0;
+  // live: 12 two-hour bars of volume; otherwise one labelled bar per pool's TVL
+  const bars = live ? buckets!.map((v) => ({ v, label: undefined as string | undefined })) : rows.map((r) => ({ v: r.tvl ?? 0, label: `${r.token0.symbol}/${r.token1.symbol}` }));
+  const value = live ? volume : rows.reduce((a, r) => a + (r.tvl ?? 0), 0);
+  const peak = Math.max(0, ...bars.map((b) => b.v));
   return (
-    <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-baseline gap-2 whitespace-nowrap">
-        <span className={`${mono} text-[15px] font-semibold text-[color:var(--mb-ink)]`}>Volume</span>
-        <span className={`${mono} text-[11.5px] text-[color:var(--mb-muted)]`}>hourly · from the indexer</span>
+    <div className="magic-bento__bars flex min-h-0 flex-1 flex-col">
+      <div className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
+        <span className="text-[15px] leading-[18px] font-semibold tracking-[-0.02em] text-[color:var(--mb-ink)] tabular-nums">
+          {rows.length ? formatUsd(value) : '—'}
+        </span>
+        <span className="min-w-0 overflow-hidden text-ellipsis text-[11.5px] leading-[14px] text-[color:var(--mb-muted)]">
+          {live ? '24h volume · all pools' : 'TVL · live from chain'}
+        </span>
       </div>
-      <div className="mt-2 flex flex-1 min-h-0 items-end gap-[4px]">
-        {bars.map((h, i) => (
-          <span key={i} className="flex-1 rounded-[3px_3px_2px_2px] min-h-[3px]" style={vars({ height: `${h}%`, background: i === bars.length - 1 ? ACCENT : accent(0.2) })} />
+      <div className="mt-2 flex min-h-0 flex-1 gap-[5px]">
+        {bars.map(({ v, label }, i) => (
+          <div key={i} className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="relative min-h-0 flex-1">
+              <span
+                className="magic-bento__bar absolute inset-x-0 bottom-0 min-h-[3px] origin-bottom rounded-[3px_3px_2px_2px]"
+                style={vars({ height: `${peak ? (v / peak) * 100 : 0}%`, '--i': i, background: v === peak && peak > 0 ? ACCENT : accent(0.18) })}
+              />
+            </div>
+            {label && <span className={`${mono} truncate text-center text-[10.5px] text-[color:var(--mb-muted)]`}>{label}</span>}
+          </div>
         ))}
       </div>
     </div>

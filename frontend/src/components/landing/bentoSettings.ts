@@ -63,14 +63,15 @@ export const DEFAULT_BENTO: BentoSettings = {
   enableBorderGlow: true,
   enableSpotlight: true,
   spotlightRadius: 300,
-  enableStars: false,
+  enableStars: true,
   particleCount: 24,
   enableTilt: false,
   enableMagnetism: false,
   clickEffect: true,
   intro: true,
   disableAnimations: false,
-  // four columns: the curve takes a 2×2 block, four singles beside it, then two wide cards
+  // four columns: the curve takes a 2×2 block, four singles beside it, then two wide cards. The
+  // indexer card keeps our art (MagicBento's dashboard look with live numbers), not the built-in one
   cards: [card('curve', 2, 2), card('routing'), card('twap'), card('permit'), card('flash'), card('analytics', 2), card('trust', 2)],
 };
 
