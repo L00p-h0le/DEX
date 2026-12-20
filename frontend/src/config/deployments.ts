@@ -37,7 +37,21 @@ export const DEPLOYMENTS: Partial<Record<number, Deployment>> = {
       tokenB: '0xDc64a140Aa3E981100a9becA4E685f962f0cF6C9', // WETH
     },
   },
-  // [sepolia.id]: { factory: '0x…', router: '0x…', tokens: [...], explorer: 'https://sepolia.etherscan.io' },
+  [sepolia.id]: {
+    factory: '0x35bd91E9b38F6a2AC830A98E1c67CB2515f8aD47',
+    router: '0xba49491664bC6DE2D352cE1F80588E0E1cF765d8',
+    tokens: [
+      { address: '0x9837AeCAF8D3BAf93A223a370274Dc251294e3f4', symbol: 'USDC', name: 'USD Coin (test)', decimals: 6 },
+      { address: '0xCf1739106bD252a378e687E5Ed21e5EA884d13d1', symbol: 'WBTC', name: 'Wrapped Bitcoin (test)', decimals: 8 },
+      { address: '0x0924576214A1B4CB33443432faD46eC96cfEC45a', symbol: 'WETH', name: 'Wrapped Ether (test)', decimals: 18 },
+    ],
+    explorer: 'https://sepolia.etherscan.io',
+    oracle: {
+      address: '0x1273EBE9eBf5b464473920b27580872228821C91',
+      tokenA: '0x9837AeCAF8D3BAf93A223a370274Dc251294e3f4', // USDC
+      tokenB: '0x0924576214A1B4CB33443432faD46eC96cfEC45a', // WETH
+    },
+  },
 };
 
 /** Chains the app can talk to (wallet may be on any chain) */
