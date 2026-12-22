@@ -134,6 +134,11 @@ donation, skim and sync operations.
 Also in CI: a gas snapshot check (`forge snapshot --no-match-test "Fuzz|invariant" --check`
 against `.gas-snapshot`), a gas report, coverage, and Slither (see [SECURITY.md](../SECURITY.md)).
 
+CI pins Foundry to `v1.11.0`. Gas figures depend on the Foundry version (each release prices gas
+under its current hardfork rules), so when upgrading Foundry, bump the pin in
+`.github/workflows/` and regenerate the snapshot (the same command without `--check`) in the
+same commit.
+
 ## Flash swap example
 
 `src/Examples/FlashArb.sol` borrows token A from one pool with a flash swap, sells it along a
@@ -163,9 +168,40 @@ forge coverage --ir-minimum --allow-failure --report summary
 ```
 
 Dependencies:
-- Foundry — testing and deployment
+- Foundry (v1.11.0 in CI) — testing and deployment
 - Solady — gas-optimized ERC20 and math
 - OpenZeppelin Contracts — ReentrancyGuard, SafeERC20
+
+## Deployment
+
+Live on Sepolia, all contracts verified on Etherscan. Addresses:
+[`deployments/11155111.json`](./deployments/11155111.json) and the
+[root README](../README.md#sepolia-contracts).
+
+`DeployAll.s.sol` deploys the factory, router, three faucet tokens (USDC 6 dp, WBTC 8 dp,
+WETH 18 dp), seeds three pools, deploys the USDC/WETH TWAP oracle, and writes
+`deployments/<chainId>.json` (addresses plus `startBlock` for the indexer).
+
+```bash
+# contracts/.env (git-ignored): PRIVATE_KEY, SEPOLIA_RPC_URL, ETHERSCAN_API_KEY
+source .env
+forge script script/DeployAll.s.sol --rpc-url "$SEPOLIA_RPC_URL" \
+  --broadcast --verify --slow --gas-estimate-multiplier 112
+```
+
+- **Foundry 1.11 or later.** Older versions simulate with Sepolia's previous gas rules, so they
+  give contract creations far too little gas: the transactions are mined, but every creation
+  runs out of gas and leaves no code.
+- **`--gas-estimate-multiplier 112`.** The factory creation and the first `addLiquidity` per pair
+  (which creates the pair) simulate at about 13–14M gas; the default 130% margin pushes them past
+  Sepolia's 16,777,216 per-transaction gas cap.
+- **`--slow`** waits for each receipt before sending the next transaction, so a failure stops
+  the run instead of leaving later transactions pointing at missing contracts.
+- Broadcast logs for real networks are committed under `broadcast/`; local (31337) and dry-run
+  logs are git-ignored.
+
+After deploying, copy the addresses into `frontend/src/config/deployments.ts` and give the
+indexer `FACTORY_ADDRESS` and `START_BLOCK` (see the root README).
 
 ## Security Considerations
 
